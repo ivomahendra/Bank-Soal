@@ -237,7 +237,7 @@ async function submitExam(auto=false){
   const answers=Object.entries(S.answers).map(([attempt_question_id,a])=>({attempt_question_id,...a}));
   const result=await api("school-exam",{action:"submit",attempt_id:S.activeAttempt.attempt_id,answers});
   clearInterval(S.timer);$("examDialog").close();S.activeAttempt=null;
-  toast(result.essays_pending? "Jawaban terkirim. Esai menunggu penilaian guru.":`Jawaban terkirim. Skor otomatis: ${result.objective_score}.`);
+  toast(result.essays_pending? "Jawaban terkirim. Esai menunggu penilaian guru.":(result.score_visible?`Jawaban terkirim. Skor otomatis: ${result.objective_score}.`:"Jawaban terkirim. Nilai akan dibuka sesuai jadwal guru."));
   await renderStudent("tasks");
  }catch(e){if(b)b.disabled=false;toast(e.message)}
 }
