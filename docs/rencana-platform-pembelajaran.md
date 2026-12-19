@@ -17,9 +17,9 @@ Status: rancangan yang disepakati, belum diterapkan ke database produksi.
 Supabase Auth tetap menjadi penerbit sesi dan token. Karena Supabase Auth password sign-in menggunakan identitas Auth (misalnya email/telepon), ID siswa dipetakan di sisi server ke identitas internal yang tidak ditampilkan kepada siswa.
 
 - Frontend GitHub Pages hanya memegang Supabase publishable key.
-- Supabase Edge Function menangani login ID siswa, pembuatan akun siswa oleh Admin, reset kata sandi oleh Admin, dan perubahan kata sandi siswa.
+- Siswa login langsung ke Supabase Auth menggunakan alias internal hasil pemetaan ID, sehingga rate limit Auth tetap berasal dari browser pengguna. Edge Function menangani pembuatan akun siswa oleh Admin, reset kata sandi oleh Admin, dan perubahan kata sandi siswa.
 - Edge Function menggunakan secret key hanya melalui environment secret server-side.
-- Tabel pemetaan ID siswa ke user Auth ditempatkan di schema privat yang tidak diekspos melalui Data API.
+- ID siswa dipetakan secara deterministik di frontend ke alias internal `student.<id>@students.banksoal.invalid`. Alias bukan alamat email pribadi dan tidak digunakan untuk mengirim email; Supabase Auth tetap memverifikasi kata sandi. ID siswa disimpan unik di `student_profiles`.
 - Endpoint login memberi pesan gagal yang generik, menerapkan validasi input dan pembatasan percobaan untuk mengurangi enumerasi ID siswa.
 - Fungsi administrasi wajib memvalidasi JWT pemanggil dan memeriksa peran Admin dari data otorisasi yang tidak dapat diedit oleh pengguna.
 - Jangan pernah mempercayai role/jenjang/kelas dari user_metadata yang dapat diedit pengguna.
@@ -32,7 +32,7 @@ Supabase Auth tetap menjadi penerbit sesi dan token. Karena Supabase Auth passwo
 - `student_profiles`: ID siswa unik, nama, status akun, jenjang/kelas melalui penempatan kelas.
 - `class_groups`: rombongan belajar, tingkat kelas, nama rombel, dan tahun ajaran.
 - `class_memberships`: riwayat penempatan siswa ke kelas.
-- Tabel pemetaan login siswa berada di schema privat, bukan tabel yang dapat dibaca browser.
+- Tidak ada tabel alias yang perlu dibaca publik; ID unik diperiksa server saat akun dibuat.
 
 ### Penugasan dan jadwal
 - `assignments`: tugas/kuis/ujian yang merujuk ke paket soal.
