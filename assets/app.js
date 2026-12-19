@@ -240,7 +240,7 @@ function taskCard(t){
 async function startExam(id){
  try{
   const a=await api("school-exam",{action:"start",assignment_id:id});S.activeAttempt=a;S.answers={};
-  const deadline=a.duration_minutes?Date.now()+a.duration_minutes*60000:null;
+  const deadline=a.duration_minutes?new Date(a.started_at).getTime()+a.duration_minutes*60000:null;
   const draw=()=>{
    $("examContent").innerHTML=`<div class="exam-head"><div><div class="eyebrow">LEMBAR PENGERJAAN</div><h2>Kerjakan dengan teliti</h2></div><div id="examTimer" class="timer">${deadline?Math.max(0,Math.ceil((deadline-Date.now())/60000))+" menit":"Tanpa batas waktu"}</div></div>
    <div class="exam-progress">${a.questions.length} pertanyaan · Jawaban tersimpan selama sesi ini</div>
