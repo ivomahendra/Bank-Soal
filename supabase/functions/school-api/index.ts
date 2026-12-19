@@ -156,8 +156,14 @@ Deno.serve(async (req: Request) => {
       const from = new Date(body.available_from), due = new Date(body.due_at);
       if (!title || !setId || !Number.isFinite(from.getTime()) || !Number.isFinite(due.getTime()) || due <= from) return fail("Judul, paket, dan jadwal yang valid wajib diisi.");
       if (!classIds.length && !studentIds.length) return fail("Pilih minimal satu kelas atau siswa.");
-      const { data: set } = await db.from("question_sets").select("id,status").eq("id",setId).maybeSingle();
+      const { data: set } = await db.from("question_sets").select("id,status,grade_level_id").eq("id",setId).maybeSingle();
       if (!set || set.status !== "ready") return fail("Paket soal harus berstatus Siap digunakan.");
+      if (classIds.length && set.grade_level_id) {
+        const { data: targetClasses, error: classError } = await db.from("class_groups").select("id,grade_level_id").in("id",classIds);
+        if (classError || (targetClasses ?? []).length !== classIds.length || (targetClasses ?? []).some((c:any)=>c.grade_level_id !== set.grade_level_id)) {
+          return fail("Paket soal dan tingkat kelas penerima harus sama.");
+        }
+      }
       const { data: assignment, error } = await db.from("assignments").insert({
         title, description: clean(body.description, 1200) || null, question_set_id: setId,
         assessment_type: body.assessment_type ?? "quiz", status: "scheduled",
