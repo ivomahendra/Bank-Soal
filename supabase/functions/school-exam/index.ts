@@ -44,7 +44,8 @@ Deno.serve(async(req:Request)=>{
    if(aids.length){const {data}=await db.from("assignments").select("id,title,description,assessment_type,status,available_from,due_at,duration_minutes,max_attempts,show_score_at,question_sets(title,question_set_items(id))").in("id",aids).in("status",["scheduled","published","closed"]).order("available_from");tasks=data??[];}
    const {data:attempts}=await db.from("assessment_attempts").select("id,assignment_id,attempt_no,status,started_at,submitted_at,score,max_score,assignments(show_score_at)").eq("student_user_id",u.id).order("created_at",{ascending:false});
    const safeAttempts=(attempts??[]).map((x:any)=>{const visible=!!x.assignments?.show_score_at&&Date.now()>=new Date(x.assignments.show_score_at).getTime();return {...x,score:visible?x.score:null,max_score:visible?x.max_score:null};});
-   return res({profile:p,classes:(cm??[]).map((x:any)=>x.class_groups),assignments:tasks,attempts:safeAttempts});
+   const {data:materials}=await db.from("learning_materials").select("id,title,summary,content,available_from,subjects(name)").eq("grade_level_id",p.grade_level_id).eq("status","published").lte("available_from",new Date().toISOString()).order("created_at",{ascending:false});
+   return res({profile:p,classes:(cm??[]).map((x:any)=>x.class_groups),assignments:tasks,attempts:safeAttempts,materials:materials??[]});
   }
   if(action==="start"){
    const u=await auth(req); const aid=txt(b.assignment_id,64);
