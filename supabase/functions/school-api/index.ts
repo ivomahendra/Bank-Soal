@@ -148,6 +148,28 @@ Deno.serve(async (req: Request) => {
       return reply({ classes: data ?? [] });
     }
 
+    if (action === "create_material") {
+      const { user } = await adminCaller(req);
+      const title=clean(body.title,180), content=String(body.content??"").trim(), gradeId=clean(body.grade_level_id,64);
+      if(title.length<3||content.length<10||!gradeId)return fail("Judul, isi materi, dan tingkat kelas wajib diisi.");
+      const {data,error}=await db.from("learning_materials").insert({
+        title,summary:clean(body.summary,500)||null,content,grade_level_id:gradeId,
+        subject_id:clean(body.subject_id,64)||null,status:body.status==="published"?"published":"draft",
+        available_from:body.available_from?new Date(body.available_from).toISOString():new Date().toISOString(),created_by:user.id
+      }).select("id,title,status").single();
+      if(error)return fail(error.message);
+      return reply({material:data});
+    }
+
+    if (action === "list_materials") {
+      await adminCaller(req);
+      const {data,error}=await db.from("learning_materials")
+        .select("id,title,summary,content,status,available_from,grade_level_id,subject_id,grade_levels(school_level,grade_name),subjects(name)")
+        .order("created_at",{ascending:false});
+      if(error)return fail(error.message,500);
+      return reply({materials:data??[]});
+    }
+
     if (action === "create_assignment") {
       const { user } = await adminCaller(req);
       const title = clean(body.title, 180), setId = clean(body.question_set_id, 64);
