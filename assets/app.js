@@ -133,14 +133,16 @@ $("questionForm").onsubmit=async e=>{
  try{
   const id=$("questionId").value,payload={prompt:$("questionPrompt").value,stimulus:$("questionStimulus").value||null,question_type:$("questionType").value,subject_id:$("questionSubject").value,grade_level_id:$("questionGrade").value||null,difficulty:$("questionDifficulty").value,bloom_level:$("questionBloom").value,answer_key:$("questionAnswer").value||null,explanation:$("questionExplanation").value||null,review_status:$("questionStatus").value};
   let qid=id;
-  if(id){const {error}=await db.from("questions").update(payload).eq("id",id);if(error)throw error;await db.from("question_options").delete().eq("question_id",id)}
-  else{const {data,error}=await db.from("questions").insert(payload).select("id").single();if(error)throw error;qid=data.id}
-  if(payload.question_type==="multiple_choice"){
-   const options=["A","B","C","D"].map((l,i)=>({question_id:qid,option_label:l,option_text:$("optionRows").querySelector(`[data-opt="${l}"]`).value.trim(),is_correct:$("optionRows").querySelector(`[value="${l}"]`).checked,sort_order:i})).filter(x=>x.option_text);
-   if(options.length<2||!options.some(x=>x.is_correct))throw new Error("Isi minimal dua pilihan dan tentukan jawaban benar.");
-   const {error}=await db.from("question_options").insert(options);if(error)throw error;
-  }
-  $("questionDialog").close();toast("Soal berhasil disimpan.");await loadQuestions();
+   const options=payload.question_type==="multiple_choice"?["A","B","C","D"].map((l,i)=>({option_label:l,option_text:$("optionRows").querySelector(`[data-opt="${l}"]`).value.trim(),is_correct:$("optionRows").querySelector(`[value="${l}"]`).checked,sort_order:i})).filter(x=>x.option_text):[];
+   if(payload.question_type==="multiple_choice"&&(options.length<2||!options.some(x=>x.is_correct)))throw new Error("Isi minimal dua pilihan dan tentukan jawaban benar.");
+   if(id){
+    const {error}=await db.from("questions").update(payload).eq("id",id);if(error)throw error;
+    const {error:deleteError}=await db.from("question_options").delete().eq("question_id",id);if(deleteError)throw deleteError;
+   }else{
+    const {data,error}=await db.from("questions").insert(payload).select("id").single();if(error)throw error;qid=data.id;
+   }
+   if(options.length){const {error}=await db.from("question_options").insert(options.map(x=>({...x,question_id:qid})));if(error)throw error}
+   $("questionDialog").close();toast("Soal berhasil disimpan.");await loadQuestions();
  }catch(x){msg("questionMessage",x.message,true)}finally{b.disabled=false}
 };
 async function loadPackages(){
