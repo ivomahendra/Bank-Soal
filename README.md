@@ -10,6 +10,7 @@ Platform pembelajaran dan evaluasi untuk guru dan siswa SD, SMP, dan SMA. Fronte
 - [x] Struktur jenjang SD kelas I–VI, SMP VII–IX, SMA X–XII.
 - [x] Admin membuat akun siswa dan memberikan kata sandi awal.
 - [x] Admin membuat rombongan belajar dan menempatkan siswa.
+- [x] Admin menerbitkan materi belajar untuk jenjang dan mata pelajaran tertentu.
 - [x] Bank soal PG, esai, dan jawaban singkat.
 - [x] Paket soal dan penjadwalan tugas/kuis/ujian.
 - [x] Siswa melihat tugas, mengerjakan soal, dan mengirim jawaban.
@@ -35,8 +36,8 @@ Akun siswa hanya dibuat Admin melalui Edge Function `school-api`. Pendaftaran ma
 
 - `index.html`, `assets/`: frontend statis.
 - `config.js`: URL project dan publishable key. Publishable key memang boleh ada di browser; semua akses data tetap dibatasi RLS.
-- `supabase/functions/school-api`: provisioning akun siswa, reset kata sandi, manajemen kelas, penjadwalan.
-- `supabase/functions/school-exam`: dashboard siswa, memulai/mengumpulkan ujian, penilaian esai, ganti kata sandi.
+- `supabase/functions/school-api`: provisioning akun siswa, reset kata sandi, manajemen kelas, materi belajar, dan penjadwalan.
+- `supabase/functions/school-exam`: dashboard siswa, materi sesuai jenjang, memulai/mengumpulkan ujian, penilaian esai, ganti kata sandi.
 - `supabase/migrations/`: perubahan skema secara berurutan.
 - `database/schema.sql`: baseline awal untuk database kosong; **jangan jalankan ulang** pada project yang sudah berjalan.
 
