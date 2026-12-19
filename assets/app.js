@@ -151,7 +151,12 @@ async function loadPackages(){
  setPage("Paket soal",`<div class="heading"><div><div class="eyebrow">PERANGKAT ASESMEN</div><h1>Paket soal</h1><p class="muted">Gabungkan soal menjadi paket latihan, kuis, atau ujian.</p></div><button id="newPackage" class="btn primary">＋ Buat paket</button></div><div class="card-grid">${S.sets.map(x=>`<article class="panel set-card"><div class="eyebrow">${esc(x.assessment_type.replaceAll("_"," "))}</div><h2>${esc(x.title)}</h2><p class="muted">${esc(x.subjects?.name||"Mapel umum")} · ${esc(x.grade_levels?.school_level||"") } ${esc(x.grade_levels?.grade_name||"")}</p><div class="set-foot"><span>${x.question_set_items?.length||0} soal</span>${statusPill(x.status)}</div></article>`).join("")||'<div class="empty">Belum ada paket soal.</div>'}</div>`);
  $("newPackage").onclick=async()=>{
   $("packageForm").reset();await fillGrades("packageGrade");$("packageSubject").innerHTML=S.subjects.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
-  $("packageQuestions").innerHTML=S.questions.map(q=>`<label class="check-row"><input type="checkbox" value="${q.id}"><span>${esc(q.prompt)}</span></label>`).join("")||'<small class="muted">Belum ada soal berstatus Siap digunakan. Terbitkan soal terlebih dahulu.</small>';
+  const drawPackageQuestions=()=>{
+   const grade=$("packageGrade").value,subject=$("packageSubject").value;
+   const available=S.questions.filter(q=>(!q.grade_level_id||q.grade_level_id===grade)&&(!subject||q.subject_id===subject));
+   $("packageQuestions").innerHTML=available.map(q=>`<label class="check-row"><input type="checkbox" value="${q.id}"><span>${esc(q.prompt)}</span></label>`).join("")||'<small class="muted">Belum ada soal terbit untuk jenjang dan mata pelajaran ini.</small>';
+  };
+  drawPackageQuestions();$("packageGrade").onchange=drawPackageQuestions;$("packageSubject").onchange=drawPackageQuestions;
   $("packageDialog").showModal();
  };
  $("packageForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{
