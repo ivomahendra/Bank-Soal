@@ -1,64 +1,109 @@
 # Bank-Soal
 
-Aplikasi web untuk menyusun dan mengelola bank soal pendidikan. Frontend statis dapat di-host tanpa server berbayar; PostgreSQL dan autentikasi menggunakan Supabase Free.
+Platform pembelajaran dan evaluasi untuk guru dan siswa SD, SMP, dan SMA. Frontend statis menggunakan GitHub Pages; database, Auth, dan Edge Functions menggunakan Supabase Free.
 
-## Status
+## Status pembangunan
 
-- [x] Proyek Supabase Free dibuat (region Singapore).
-- [x] Skema awal 13 tabel dengan RLS pada seluruh tabel.
-- [x] Referensi awal: 12 tingkat kelas SD–SMA, 11 mata pelajaran, Kurikulum Merdeka.
-- [x] UI responsif baru: dashboard, bank soal, paket/kisi-kisi, materi/indikator, impor/cadangan.
-- [x] CRUD soal PG/esai/jawaban singkat, filter, ekspor JSON, impor JSON.
-- [x] Snapshot skema database tersimpan di `database/schema.sql`.
-- [ ] Aktivasi akun pemilik pertama.
-- [ ] Uji browser end-to-end dan audit akses setelah aktivasi.
-- [ ] Publikasi hosting statis.
+- [x] Frontend baru responsif untuk Admin/Guru dan Siswa.
+- [x] Login Admin melalui email + kata sandi.
+- [x] Login siswa melalui ID siswa + kata sandi tanpa email pribadi.
+- [x] Struktur jenjang SD kelas I–VI, SMP VII–IX, SMA X–XII.
+- [x] Admin membuat akun siswa dan memberikan kata sandi awal.
+- [x] Admin membuat rombongan belajar dan menempatkan siswa.
+- [x] Bank soal PG, esai, dan jawaban singkat.
+- [x] Paket soal dan penjadwalan tugas/kuis/ujian.
+- [x] Siswa melihat tugas, mengerjakan soal, dan mengirim jawaban.
+- [x] Penilaian otomatis PG/jawaban singkat dan penilaian esai oleh guru.
+- [x] Pembatasan durasi ujian dan waktu rilis nilai.
+- [x] RLS dan Edge Functions untuk operasi sensitif.
+- [x] Workflow GitHub Actions untuk GitHub Pages disiapkan.
+- [ ] Aktivasi akun Admin pertama.
+- [ ] Aktifkan GitHub Pages menggunakan source **GitHub Actions** pada pengaturan repository.
+- [ ] Uji end-to-end menggunakan akun Admin dan siswa nyata sebelum penggunaan sekolah.
 
-## Fitur
+## Login tanpa email untuk siswa
 
-- Login dan pendaftaran akun.
-- Bank soal pilihan ganda, esai, dan jawaban singkat.
-- Metadata kelas, mapel, kurikulum, materi, tingkat kesulitan, dan taksonomi Bloom.
-- Paket ujian dengan target jumlah, distribusi kesulitan, dan target Bloom.
-- Materi dan indikator kompetensi.
-- Impor dan ekspor JSON untuk cadangan/pemindahan data.
-- Tidak membutuhkan API AI berbayar.
+Supabase Auth memerlukan email atau nomor telepon untuk password sign-in standar. Website mengubah ID siswa menjadi alias internal deterministik, misalnya:
 
-## Supabase
+`SD00125` → `student.sd00125@students.banksoal.invalid`
 
-Project URL: `https://xeqrwekxztwhxtfensla.supabase.co`
+Alamat `.invalid` ini bukan email pribadi, tidak digunakan untuk mengirim pesan, dan tidak perlu dimiliki siswa. Password tetap diverifikasi oleh Supabase Auth. Alias hanya dibuat/ditentukan aplikasi; ID siswa asli disimpan unik di `student_profiles`.
 
-Browser menggunakan publishable key. Kunci ini memang dirancang untuk frontend dan dibatasi oleh RLS. Jangan pernah menaruh secret key atau service-role key di frontend/repository.
+Akun siswa hanya dibuat Admin melalui Edge Function `school-api`. Pendaftaran mandiri siswa tidak tersedia.
 
-Akses data diberikan hanya kepada akun yang tercatat pada `public.app_members`. Akun baru belum otomatis mendapat akses. Setelah mendaftar, pemilik harus menambahkan akun ke `app_members` dengan role `owner`, `editor`, atau `viewer` melalui pengelolaan database. Keanggotaan tidak dapat diubah melalui frontend.
+## Arsitektur
 
-## Menjalankan lokal
+- `index.html`, `assets/`: frontend statis.
+- `config.js`: URL project dan publishable key. Publishable key memang boleh ada di browser; semua akses data tetap dibatasi RLS.
+- `supabase/functions/school-api`: provisioning akun siswa, reset kata sandi, manajemen kelas, penjadwalan.
+- `supabase/functions/school-exam`: dashboard siswa, memulai/mengumpulkan ujian, penilaian esai, ganti kata sandi.
+- `supabase/migrations/`: perubahan skema secara berurutan.
+- `database/schema.sql`: baseline awal untuk database kosong; **jangan jalankan ulang** pada project yang sudah berjalan.
 
-Karena menggunakan JavaScript modules, jalankan melalui web server lokal:
+Edge Functions menggunakan secret key dari environment Supabase. Secret key tidak disimpan di GitHub atau frontend. Kunci jawaban hanya dibaca server-side; payload ujian siswa tidak menyertakan kunci.
+
+## Setup Admin pertama (wajib sekali)
+
+Tidak ada akun Admin default dan tidak ada pendaftaran publik. Buat akun Admin pertama melalui Supabase Dashboard:
+
+1. Buka [Supabase Authentication Users](https://supabase.com/dashboard/project/xeqrwekxztwhxtfensla/auth/users).
+2. Pilih **Add user**, masukkan email Admin dan kata sandi yang kuat, lalu buat user.
+3. Buka **SQL Editor** dan jalankan SQL berikut, ganti email dan nama Admin dengan milik Anda:
+
+```sql
+insert into public.app_members(user_id, display_name, role)
+select id, 'Nama Admin', 'owner'
+from auth.users
+where lower(email) = lower('admin@contoh.id')
+on conflict (user_id) do update
+set display_name = excluded.display_name, role = 'owner';
+```
+
+4. Masuk melalui website menggunakan email Admin dan kata sandi tadi.
+5. Setelah masuk, buat kelas, lalu buat akun siswa. Siswa masuk memakai ID dan kata sandi awal yang ditetapkan guru.
+
+Jangan menaruh password Admin, secret key, atau daftar kata sandi siswa di repository. Bagikan kredensial siswa secara pribadi dan minta siswa mengganti kata sandi awal.
+
+## Deployment GitHub Pages
+
+Workflow ada di `.github/workflows/pages.yml` dan berjalan pada push ke branch `rebuild/supabase-first-webapp`.
+
+1. Buka **Settings → Pages** pada repository GitHub.
+2. Pada **Build and deployment → Source**, pilih **GitHub Actions**.
+3. Pastikan Actions diizinkan pada repository.
+4. Push commit baru ke branch pembangunan ulang atau jalankan workflow manual.
+5. URL project repository biasanya `https://ivomahendra.github.io/Bank-Soal/`.
+
+GitHub Pages tidak menjalankan backend. Semua operasi sensitif dilakukan oleh Supabase Edge Functions.
+
+## Migrations
+
+Jalankan migration berurutan hanya pada database yang sesuai. Migration sudah diterapkan pada project Supabase `xeqrwekxztwhxtfensla`:
+
+1. `202612190001_school_scheduling_and_assessments.sql`
+2. `202612190002_protect_assessment_answer_keys.sql`
+3. `202612190003_admin_assessment_review_access.sql`
+
+Jangan jalankan ulang baseline `database/schema.sql` atau migration yang sudah tercatat.
+
+## Keamanan dan batasan
+
+- Semua tabel pada schema public mengaktifkan RLS.
+- Siswa tidak dapat membaca tabel bank soal/kunci jawaban secara langsung.
+- Jawaban ujian dan penilaian diproses server-side.
+- Role tidak diambil dari `user_metadata` yang dapat diedit pengguna.
+- Edge Functions memvalidasi JWT dan peran Admin sebelum tindakan administrasi.
+- Auth rate limiting berlaku pada endpoint login Supabase Auth.
+- Nilai hanya dirilis sesuai jadwal; default rilis pada tenggat tugas.
+- Paket Free memiliki batas kuota/kapasitas dan ketentuannya dapat berubah; pantau penggunaan secara berkala.
+- Simpan cadangan database secara terpisah. Jangan menganggap paket Free menyediakan backup otomatis.
+
+## Pengembangan lokal
+
+Jalankan web server statis dari folder repository:
 
 ```bash
 python -m http.server 8000
 ```
 
 Buka `http://localhost:8000`.
-
-## Cadangan
-
-Supabase Free tidak menyediakan backup database otomatis. Gunakan menu **Impor & cadangan** untuk mengekspor koleksi soal secara berkala dan simpan file di luar Supabase/GitHub.
-
-## Skema database
-
-Snapshot DDL awal dan kebijakan akses tersedia di [`database/schema.sql`](database/schema.sql). File ini adalah baseline untuk proyek baru; jangan jalankan ulang pada database yang sudah berisi tabel.
-
-## Tabel
-
-`app_members`, `curricula`, `grade_levels`, `subjects`, `topics`, `competency_indicators`, `question_sets`, `questions`, `question_options`, `question_set_items`, `question_blueprint_items`, `question_tags`, `question_tag_links`.
-
-## Keamanan
-
-- Semua tabel pada schema `public` mengaktifkan RLS.
-- Role `anon` tidak mendapat akses ke tabel aplikasi.
-- Hanya anggota workspace dapat membaca data.
-- `viewer` hanya membaca; `editor` dan `owner` dapat mengelola konten.
-- Pengelolaan keanggotaan dilakukan melalui database, bukan frontend.
-- File lama Google Apps Script/Groq dihapus dari cabang pembangunan ulang; riwayat dan berkas pada `main` tetap utuh.
