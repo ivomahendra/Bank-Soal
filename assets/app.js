@@ -266,4 +266,4 @@ async function submitExam(auto=false){
  }catch(e){if(b)b.disabled=false;toast(e.message)}
 }
 function download(name,data){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
-try{const {data:{session}}=await db.auth.getSession();if(session)await accept(session);else show("authScreen")}catch(e){msg("authMessage",e.message,true);show("authScreen")}
+try{const {data:{session}}=await db.auth.getSession();if(session)await accept(session.user);else show("authScreen")}catch(e){msg("authMessage",e.message,true);show("authScreen")}
