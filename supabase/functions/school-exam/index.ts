@@ -54,7 +54,12 @@ Deno.serve(async(req:Request)=>{
    if(!a||!["scheduled","published"].includes(a.status)||now<new Date(a.available_from)||(now>new Date(a.due_at)&&!a.late_submission))return res({error:"Tugas belum dibuka atau sudah ditutup."},403);
    const {data:prev}=await db.from("assessment_attempts").select("id,status").eq("assignment_id",aid).eq("student_user_id",u.id);
    const active=(prev??[]).find((x:any)=>x.status==="in_progress");
-   if(active){const {data:q}=await db.from("attempt_questions").select("id,position,points,question_snapshot").eq("attempt_id",active.id).order("position");return res({attempt_id:active.id,questions:q??[],duration_minutes:a.duration_minutes});}
+   if(active){
+    const {data:activeAttempt}=await db.from("assessment_attempts").select("started_at").eq("id",active.id).single();
+    const timeExpired=(a.duration_minutes&&Date.now()>new Date(activeAttempt.started_at).getTime()+a.duration_minutes*60000+15000)||(Date.now()>new Date(a.due_at).getTime()&&!a.late_submission);
+    if(timeExpired)await db.from("assessment_attempts").update({status:"expired"}).eq("id",active.id);
+    else{const {data:q}=await db.from("attempt_questions").select("id,position,points,question_snapshot").eq("attempt_id",active.id).order("position");return res({attempt_id:active.id,questions:q??[],duration_minutes:a.duration_minutes});}
+   }
    if((prev??[]).length>=a.max_attempts)return res({error:"Kesempatan mengerjakan habis."},403);
    const {data:items,error}=await db.from("question_set_items").select("position,points,questions(id,question_type,prompt,stimulus,answer_key,explanation,rubric,question_options(option_label,option_text,is_correct,sort_order))").eq("question_set_id",a.question_set_id).order("position");
    if(error||!items?.length)return res({error:"Paket soal belum berisi pertanyaan."},400);
