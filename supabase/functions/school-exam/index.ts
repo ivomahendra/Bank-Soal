@@ -42,8 +42,9 @@ Deno.serve(async(req:Request)=>{
    const aids=[...new Set([...(direct??[]),...(group??[])].map((x:any)=>x.assignment_id))];
    let tasks:any[]=[];
    if(aids.length){const {data}=await db.from("assignments").select("id,title,description,assessment_type,status,available_from,due_at,duration_minutes,max_attempts,show_score_at,question_sets(title,question_set_items(id))").in("id",aids).in("status",["scheduled","published","closed"]).order("available_from");tasks=data??[];}
-   const {data:attempts}=await db.from("assessment_attempts").select("id,assignment_id,attempt_no,status,started_at,submitted_at,score,max_score").eq("student_user_id",u.id).order("created_at",{ascending:false});
-   return res({profile:p,classes:(cm??[]).map((x:any)=>x.class_groups),assignments:tasks,attempts:attempts??[]});
+   const {data:attempts}=await db.from("assessment_attempts").select("id,assignment_id,attempt_no,status,started_at,submitted_at,score,max_score,assignments(show_score_at)").eq("student_user_id",u.id).order("created_at",{ascending:false});
+   const safeAttempts=(attempts??[]).map((x:any)=>{const visible=!!x.assignments?.show_score_at&&Date.now()>=new Date(x.assignments.show_score_at).getTime();return {...x,score:visible?x.score:null,max_score:visible?x.max_score:null};});
+   return res({profile:p,classes:(cm??[]).map((x:any)=>x.class_groups),assignments:tasks,attempts:safeAttempts});
   }
   if(action==="start"){
    const u=await auth(req); const aid=txt(b.assignment_id,64);
@@ -74,10 +75,12 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="submit"){
    const u=await auth(req),aid=txt(b.attempt_id,64),answers=Array.isArray(b.answers)?b.answers:[];
-   const {data:a}=await db.from("assessment_attempts").select("id,status,assignment_id,assignments(due_at,late_submission)").eq("id",aid).eq("student_user_id",u.id).maybeSingle();
+   const {data:a}=await db.from("assessment_attempts").select("id,status,assignment_id,started_at,assignments(due_at,late_submission,duration_minutes,show_score_at)").eq("id",aid).eq("student_user_id",u.id).maybeSingle();
    if(!a||a.status!=="in_progress")return res({error:"Percobaan tidak aktif."},403);
    const due=new Date((a as any).assignments.due_at);
    if(new Date()>due&&!(a as any).assignments.late_submission)return res({error:"Waktu pengerjaan telah berakhir."},403);
+   const duration=(a as any).assignments.duration_minutes;
+   if(duration&&Date.now()>new Date((a as any).started_at).getTime()+duration*60000+15000){await db.from("assessment_attempts").update({status:"expired"}).eq("id",aid);return res({error:"Durasi pengerjaan telah habis."},403);}
    const {data:qs}=await db.from("attempt_questions").select("id,points,question_snapshot").eq("attempt_id",aid);
    let auto=0,pending=0;
    for(const q of qs??[]){
@@ -95,7 +98,9 @@ Deno.serve(async(req:Request)=>{
    const status=pending?"submitted":"graded";
    const {error:update}=await db.from("assessment_attempts").update({status,submitted_at:new Date().toISOString(),objective_score:auto,score:pending?null:auto}).eq("id",aid);
    if(update)throw update;
-   return res({ok:true,status,objective_score:auto,essays_pending:pending});
+   const scoreAt=(a as any).assignments.show_score_at;
+   const visible=!!scoreAt&&Date.now()>=new Date(scoreAt).getTime();
+   return res({ok:true,status,objective_score:visible?auto:null,score_visible:visible,essays_pending:pending});
   }
   if(action==="grade_essay"){
    const u=await auth(req,true),qid=txt(b.attempt_question_id,64),score=Number(b.points_awarded);
