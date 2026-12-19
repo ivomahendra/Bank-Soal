@@ -84,7 +84,6 @@ Jalankan migration berurutan hanya pada database yang sesuai. Migration sudah di
 2. `20261219022915_protect_assessment_answer_keys.sql`
 3. `20261219022956_admin_assessment_review_access.sql`
 4. `20261219023318_consolidate_assessment_rls_policies.sql`
-4. `20261219023318_consolidate_assessment_rls_policies.sql`
 
 Jangan jalankan ulang baseline `database/schema.sql` atau migration yang sudah tercatat.
 
