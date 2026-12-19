@@ -1,0 +1,7 @@
+project_id = "xeqrwekxztwhxtfensla"
+
+[functions.school-api]
+verify_jwt = false
+
+[functions.school-exam]
+verify_jwt = false
