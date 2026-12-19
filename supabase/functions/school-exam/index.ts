@@ -33,7 +33,7 @@ Deno.serve(async(req:Request)=>{
   const b=await req.json(),action=txt(b.action,50);
   if(action==="dashboard"){
    const u=await auth(req);
-   const {data:p}=await db.from("student_profiles").select("student_id,full_name,status,must_change_password,grade_levels(school_level,grade_name)").eq("user_id",u.id).single();
+   const {data:p}=await db.from("student_profiles").select("student_id,full_name,status,must_change_password,grade_level_id,grade_levels(school_level,grade_name)").eq("user_id",u.id).single();
    if(!p||p.status!=="active")return res({error:"Akun siswa tidak aktif."},403);
    const {data:cm}=await db.from("class_memberships").select("class_id,class_groups(name,academic_year)").eq("student_user_id",u.id).is("left_at",null);
    const ids=(cm??[]).map((x:any)=>x.class_id);
