@@ -1,49 +1,245 @@
-import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm";
-import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from "../config.js";
-const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY),$=id=>document.getElementById(id);
-const S={user:null,member:null,questions:[],sets:[],subjects:[],grades:[],curricula:[],topics:[],indicators:[],mode:"login"};
-let toastTimer;
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const say=(id,msg,bad=false)=>{const e=$(id);if(e){e.textContent=msg;e.style.color=bad?"#b45b57":"#137c72"}};
-const toast=msg=>{const e=$("toast");e.textContent=msg;e.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove("show"),3000)};
-const canEdit=()=>["owner","editor"].includes(S.member?.role);
-const diff=x=>({easy:"Mudah",medium:"Sedang",hard:"Sulit"})[x]||x;
-const type=x=>({multiple_choice:"Pilihan ganda",essay:"Esai",short_answer:"Jawaban singkat"})[x]||x;
-const status=x=>({draft:"Draf",reviewed:"Ditinjau",published:"Siap digunakan",archived:"Arsip"})[x]||x;
-function screen(id){["authScreen","pendingScreen","appShell"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
-function authMode(mode){S.mode=mode;document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===mode));$("nameWrap").classList.toggle("hidden",mode!=="signup");$("authSubmit").textContent=mode==="signup"?"Buat akun →":"Masuk ke ruang kerja →";say("authMessage","")}
-document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>authMode(b.dataset.mode));
-$("authForm").onsubmit=async e=>{e.preventDefault();const b=$("authSubmit");b.disabled=true;say("authMessage",S.mode==="signup"?"Mendaftarkan akun…":"Memeriksa akun…");try{let r;if(S.mode==="signup")r=await db.auth.signUp({email:$("authEmail").value.trim(),password:$("authPassword").value,options:{data:{display_name:$("authName").value.trim()}}});else r=await db.auth.signInWithPassword({email:$("authEmail").value.trim(),password:$("authPassword").value});if(r.error)throw r.error;if(r.data.session)await accept(r.data.session);else say("authMessage","Pendaftaran diterima. Periksa email jika konfirmasi diminta, lalu masuk kembali.")}catch(x){say("authMessage",x.message||"Tidak dapat memproses akun.",true)}finally{b.disabled=false}};
-async function accept(session){S.user=session.user;const {data,error}=await db.from("app_members").select("role,display_name").eq("user_id",S.user.id).maybeSingle();if(error)throw error;if(!data){$("pendingEmail").textContent=S.user.email||"";screen("pendingScreen");return}S.member=data;$("userName").textContent=data.display_name||S.user.user_metadata?.display_name||S.user.email.split("@")[0];$("userRole").textContent=data.role;$("avatar").textContent=$("userName").textContent[0].toUpperCase();$("today").textContent=new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());screen("appShell");await loadAll();if(!canEdit())["topAdd","addQuestion","addSet","addTopic"].forEach(id=>$(id).classList.add("hidden"))}
-db.auth.onAuthStateChange((_e,session)=>{if(!session){S.user=null;S.member=null;screen("authScreen")}});$("pendingOut").onclick=()=>db.auth.signOut();$("signOut").onclick=()=>db.auth.signOut();
-const {data:{session}}=await db.auth.getSession();if(session){try{await accept(session)}catch(e){say("authMessage",e.message,true);screen("authScreen")}}else screen("authScreen");
-document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>go(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));
-function go(v){document.querySelectorAll(".view").forEach(x=>x.classList.toggle("active",x.id==="view-"+v));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=({overview:"Ringkasan",questions:"Bank soal",sets:"Paket & kisi-kisi",topics:"Materi & indikator",backup:"Impor & cadangan"})[v];if(v==="questions")renderQuestions();if(v==="sets")renderSets();if(v==="topics")renderTopics()}
-$("topAdd").onclick=$("addQuestion").onclick=()=>openQuestion();$("addSet").onclick=()=>{if(!canEdit())return; $("setForm").reset();$("easy").value=30;$("medium").value=50;$("hard").value=20;$("setDialog").showModal()};$("addTopic").onclick=()=>{if(canEdit()){$("topicForm").reset();$("topicDialog").showModal()}};
-document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-function fill(id,items,placeholder,label){const el=$(id);if(!el)return;const old=el.value;el.innerHTML='<option value="">'+esc(placeholder)+'</option>'+items.map(x=>'<option value="'+esc(x.id)+'">'+esc(label(x))+'</option>').join("");if(items.some(x=>x.id===old))el.value=old}
-async function loadAll(){const [a,b,c,d,e]=await Promise.all([db.from("subjects").select("id,name").eq("is_active",true).order("name"),db.from("grade_levels").select("id,school_level,grade_code,grade_name,sort_order").order("sort_order"),db.from("curricula").select("id,name").eq("is_active",true).order("name"),db.from("topics").select("id,name,subject_id,grade_level_id,curriculum_id,description").order("name"),db.from("competency_indicators").select("id,description,topic_id,code").order("created_at")]);for(const r of [a,b,c,d,e])if(r.error)throw r.error;S.subjects=a.data;S.grades=b.data;S.curricula=c.data;S.topics=d.data;S.indicators=e.data;
-["subject","setSubject","topicSubject","filterSubject"].forEach(id=>fill(id,S.subjects,id==="filterSubject"?"Semua mapel":"Pilih mata pelajaran",x=>x.name));["grade","setGrade","topicGrade","filterGrade"].forEach(id=>fill(id,S.grades,id==="filterGrade"?"Semua kelas":"Pilih kelas",x=>x.school_level+" · "+x.grade_name));["curriculum","setCurriculum","topicCurriculum"].forEach(id=>fill(id,S.curricula,"Pilih kurikulum",x=>x.name));fill("topic",S.topics,"Pilih materi (opsional)",x=>x.name);fill("indicator",S.indicators,"Pilih indikator (opsional)",x=>x.code?x.code+" — "+x.description:x.description);
-await Promise.all([loadQuestions(),loadSets()]);renderTopics()}
-async function loadQuestions(){const {data,error}=await db.from("questions").select("*,subjects(name),grade_levels(grade_name,school_level),topics(name),question_options(id,option_label,option_text,is_correct,sort_order)").order("created_at",{ascending:false}).limit(500);if(error)throw error;S.questions=data||[];$("navCount").textContent=S.questions.length;renderQuestions();renderOverview()}
-async function loadSets(){const {data,error}=await db.from("question_sets").select("*,subjects(name),grade_levels(grade_name,school_level),curricula(name)").order("created_at",{ascending:false});if(error)throw error;S.sets=data||[];renderSets();renderOverview()}
-function renderOverview(){$("statQ").textContent=S.questions.length;$("statMC").textContent=S.questions.filter(q=>q.question_type==="multiple_choice").length;$("statEssay").textContent=S.questions.filter(q=>q.question_type!=="multiple_choice").length;$("statSets").textContent=S.sets.length;$("recent").innerHTML=S.questions.length?S.questions.slice(0,5).map((q,i)=>'<div class="recent-item"><div class="recent-index">'+(i+1)+'</div><div class="recent-copy"><b>'+esc(q.prompt)+'</b><small>'+esc(q.subjects?.name||"Tanpa mapel")+' · '+esc(type(q.question_type))+' · '+esc(diff(q.difficulty))+'</small></div></div>').join(""):'<div class="empty">Belum ada soal. Tambahkan pertanyaan pertama untuk memulai.</div>'}
-function filtered(){const t=$("search").value.toLowerCase().trim();return S.questions.filter(q=>(!t||[q.prompt,q.stimulus,q.explanation,q.subjects?.name,q.topics?.name].join(" ").toLowerCase().includes(t))&&(!$("filterType").value||q.question_type===$("filterType").value)&&(!$("filterGrade").value||q.grade_level_id===$("filterGrade").value)&&(!$("filterSubject").value||q.subject_id===$("filterSubject").value)&&(!$("filterDifficulty").value||q.difficulty===$("filterDifficulty").value))}
-function renderQuestions(){const list=filtered();$("resultCount").textContent=list.length+" dari "+S.questions.length+" pertanyaan";$("questionList").innerHTML=list.length?list.map((q,i)=>'<article class="question-card"><div class="question-no">'+String(i+1).padStart(2,"0")+'</div><div class="question-main"><h3>'+esc(q.prompt)+'</h3><div class="meta"><span class="pill">'+esc(type(q.question_type))+'</span><span class="pill">'+esc(q.subjects?.name||"Tanpa mapel")+'</span><span class="pill">'+esc(q.grade_levels?.grade_name||"Kelas belum diatur")+'</span><span class="pill '+q.difficulty+'">'+esc(diff(q.difficulty))+'</span><span class="pill">'+esc(q.bloom_level)+'</span><span class="pill '+q.review_status+'">'+esc(status(q.review_status))+'</span></div></div><div class="actions">'+(canEdit()?'<button class="mini" data-edit="'+q.id+'">Edit</button><button class="mini" data-del="'+q.id+'">Hapus</button>':"")+'</div></article>').join(""):'<div class="empty">Tidak ada soal yang cocok dengan filter.</div>';$("questionList").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editQuestion(b.dataset.edit));$("questionList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>deleteQuestion(b.dataset.del))}
-["search","filterType","filterGrade","filterSubject","filterDifficulty"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",renderQuestions));
-function renderSets(){$("setList").innerHTML=S.sets.length?S.sets.map(s=>'<article class="set-card"><div class="eyebrow">'+esc(s.assessment_type.replaceAll("_"," "))+'</div><h3>'+esc(s.title)+'</h3><p>'+esc(s.description||s.notes||"Belum ada deskripsi.")+'</p><div class="meta"><span class="pill">'+esc(s.subjects?.name||"Mapel belum dipilih")+'</span><span class="pill">'+esc(s.grade_levels?.grade_name||"Kelas belum dipilih")+'</span><span class="pill">'+esc(s.status)+'</span></div><div class="set-foot"><span>Target '+s.target_total+' soal</span><span>Mudah '+(s.difficulty_distribution?.easy??0)+'% · Sedang '+(s.difficulty_distribution?.medium??0)+'% · Sulit '+(s.difficulty_distribution?.hard??0)+'%</span></div></article>').join(""):'<div class="empty">Belum ada paket ujian. Buat paket untuk menyimpan rencana asesmen dan kisi-kisi.</div>'}
-function renderTopics(){$("topicList").innerHTML=S.topics.length?S.topics.map(t=>{const sub=S.subjects.find(x=>x.id===t.subject_id),gr=S.grades.find(x=>x.id===t.grade_level_id),n=S.indicators.filter(x=>x.topic_id===t.id).length;return '<div class="topic-row"><div class="topic-mark">⌘</div><div><b>'+esc(t.name)+'</b><small>'+esc(sub?.name||"")+' · '+esc(gr?.grade_name||"")+' · '+n+' indikator</small></div></div>'}).join(""):'<div class="empty">Belum ada materi. Tambahkan topik untuk mulai menyusun struktur pembelajaran.</div>'}
-function optionsRender(options=[]){$("optionRows").innerHTML=["A","B","C","D"].map((l,i)=>{const o=options.find(x=>x.option_label===l)||{};return '<div class="option-row"><input type="radio" name="correct" value="'+l+'" '+(o.is_correct?"checked":"")+' aria-label="Jawaban benar '+l+'"><input type="text" data-option="'+l+'" value="'+esc(o.option_text||"")+'" placeholder="Pilihan '+l+'"><b>'+l+'</b></div>'}).join("");if(!options.some(o=>o.is_correct))$("optionRows").querySelector('[value="A"]').checked=true}
-function typeChange(){$("optionsEditor").classList.toggle("hidden",$("type").value!=="multiple_choice")}
-$("type").onchange=typeChange;
-function openQuestion(q=null){if(!canEdit())return toast("Akses hanya dapat melihat data.");$("questionForm").reset();$("questionId").value=q?.id||"";$("questionDialogTitle").textContent=q?"Edit pertanyaan":"Buat soal baru";$("prompt").value=q?.prompt||"";$("stimulus").value=q?.stimulus||"";$("type").value=q?.question_type||"multiple_choice";$("subject").value=q?.subject_id||"";$("grade").value=q?.grade_level_id||"";$("curriculum").value=q?.curriculum_id||"";$("topic").value=q?.topic_id||"";$("indicator").value=q?.competency_indicator_id||"";$("difficulty").value=q?.difficulty||"medium";$("bloom").value=q?.bloom_level||"C2";$("answer").value=q?.answer_key||"";$("explanation").value=q?.explanation||"";$("status").value=q?.review_status||"draft";$("source").value=q?.source_kind||"manual";optionsRender(q?.question_options||[]);typeChange();say("questionMessage","");$("questionDialog").showModal()}
-function editQuestion(id){openQuestion(S.questions.find(q=>q.id===id))}
-$("questionForm").onsubmit=async e=>{e.preventDefault();if(!canEdit())return;const id=$("questionId").value,t=$("type").value,p={prompt:$("prompt").value.trim(),stimulus:$("stimulus").value.trim()||null,question_type:t,subject_id:$("subject").value||null,grade_level_id:$("grade").value||null,curriculum_id:$("curriculum").value||null,topic_id:$("topic").value||null,competency_indicator_id:$("indicator").value||null,difficulty:$("difficulty").value,bloom_level:$("bloom").value,answer_key:$("answer").value.trim()||null,explanation:$("explanation").value.trim()||null,review_status:$("status").value,source_kind:$("source").value};const opts=t==="multiple_choice"?["A","B","C","D"].map((l,i)=>({option_label:l,option_text:$("optionRows").querySelector('[data-option="'+l+'"]').value.trim(),is_correct:$("optionRows").querySelector('[name=correct][value="'+l+'"]').checked,sort_order:i})):[];if(t==="multiple_choice"&&(opts.some(o=>!o.option_text)||opts.filter(o=>o.is_correct).length!==1))return say("questionMessage","Isi empat pilihan dan pilih tepat satu jawaban benar.",true);const btn=$("saveQuestion");btn.disabled=true;say("questionMessage","Menyimpan…");try{let saved;if(id){const r=await db.from("questions").update(p).eq("id",id).select("id").single();if(r.error)throw r.error;saved=r.data}else{p.created_by=S.user.id;const r=await db.from("questions").insert(p).select("id").single();if(r.error)throw r.error;saved=r.data}const d=await db.from("question_options").delete().eq("question_id",saved.id);if(d.error)throw d.error;if(opts.length){const r=await db.from("question_options").insert(opts.map(o=>({...o,question_id:saved.id})));if(r.error)throw r.error}$("questionDialog").close();toast("Pertanyaan berhasil disimpan.");await loadQuestions()}catch(x){say("questionMessage",x.message||"Gagal menyimpan.",true)}finally{btn.disabled=false}};
-async function deleteQuestion(id){if(!confirm("Hapus pertanyaan ini? Tindakan tidak dapat dibatalkan."))return;const {error}=await db.from("questions").delete().eq("id",id);if(error)return toast("Gagal menghapus: "+error.message);toast("Pertanyaan dihapus.");await loadQuestions()}
-["easy","medium","hard"].forEach(id=>$(id).oninput=()=>{const n=["easy","medium","hard"].reduce((a,x)=>a+Number($(x).value),0);$("distributionTotal").textContent="Total "+n+"%"+(n===100?"":" · harus 100%");$("distributionTotal").style.color=n===100?"#137c72":"#b45b57"});
-$("setForm").onsubmit=async e=>{e.preventDefault();const dist={easy:+$("easy").value,medium:+$("medium").value,hard:+$("hard").value};if(Object.values(dist).reduce((a,b)=>a+b,0)!==100)return say("setMessage","Distribusi harus berjumlah 100%.",true);const bloom=[...new Set($("setBloom").value.toUpperCase().split(",").map(x=>x.trim()).filter(x=>/^C[1-6]$/.test(x)))];const p={title:$("setTitle").value.trim(),description:$("setDescription").value.trim()||null,subject_id:$("setSubject").value||null,grade_level_id:$("setGrade").value||null,curriculum_id:$("setCurriculum").value||null,assessment_type:$("setType").value,target_total:+$("setTotal").value,difficulty_distribution:dist,bloom_distribution:{levels:bloom},notes:$("setNotes").value.trim()||null,created_by:S.user.id};const {error}=await db.from("question_sets").insert(p);if(error)return say("setMessage",error.message,true);$("setDialog").close();toast("Paket ujian tersimpan.");await loadSets()};
-$("topicForm").onsubmit=async e=>{e.preventDefault();const p={name:$("topicName").value.trim(),subject_id:$("topicSubject").value,grade_level_id:$("topicGrade").value,curriculum_id:$("topicCurriculum").value||null,description:$("topicDescription").value.trim()||null};const {data,error}=await db.from("topics").insert(p).select("id").single();if(error)return say("topicMessage",error.message,true);const lines=$("topicIndicators").value.split("\n").map(x=>x.trim()).filter(Boolean);if(lines.length){const r=await db.from("competency_indicators").insert(lines.map(description=>({topic_id:data.id,description,competency_type:"indicator"})));if(r.error)return say("topicMessage","Materi tersimpan, indikator gagal: "+r.error.message,true)}$("topicDialog").close();toast("Materi dan indikator tersimpan.");await loadAll()};
-function download(name,content){const u=URL.createObjectURL(new Blob([content],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
-function backup(qs){return {format:"bank-soal-backup",version:1,exported_at:new Date().toISOString(),questions:qs.map(q=>({prompt:q.prompt,stimulus:q.stimulus,question_type:q.question_type,subject_name:q.subjects?.name||null,grade_name:q.grade_levels?.grade_name||null,school_level:q.grade_levels?.school_level||null,curriculum_name:S.curricula.find(c=>c.id===q.curriculum_id)?.name||null,topic_name:q.topics?.name||null,difficulty:q.difficulty,bloom_level:q.bloom_level,answer_key:q.answer_key,explanation:q.explanation,review_status:q.review_status,source_kind:q.source_kind,options:(q.question_options||[]).sort((a,b)=>a.sort_order-b.sort_order).map(o=>({option_label:o.option_label,option_text:o.option_text,is_correct:o.is_correct,sort_order:o.sort_order}))}))}}
-$("backupAll").onclick=()=>{download("bank-soal-backup-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(backup(S.questions),null,2));toast("Cadangan berhasil dibuat.")};$("exportFiltered").onclick=()=>{download("bank-soal-filter-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(backup(filtered()),null,2));toast("Hasil filter diekspor.")};
-$("importFile").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;if(!canEdit())return toast("Akses hanya dapat melihat data.");try{const parsed=JSON.parse(await file.text()),rows=Array.isArray(parsed)?parsed:parsed.questions;if(!Array.isArray(rows)||!rows.length)throw Error("File tidak berisi daftar questions.");let n=0;for(const q of rows){if(!q.prompt)continue;const subject=S.subjects.find(x=>x.name===q.subject_name),grade=S.grades.find(x=>x.grade_name===q.grade_name&&(!q.school_level||x.school_level===q.school_level)),topic=S.topics.find(x=>x.name===q.topic_name),curr=S.curricula.find(x=>x.name===q.curriculum_name);const p={prompt:q.prompt,stimulus:q.stimulus||null,question_type:q.question_type||"multiple_choice",subject_id:subject?.id||null,grade_level_id:grade?.id||null,topic_id:topic?.id||null,curriculum_id:curr?.id||null,difficulty:q.difficulty||"medium",bloom_level:q.bloom_level||"C2",answer_key:q.answer_key||null,explanation:q.explanation||null,review_status:"draft",source_kind:"imported",created_by:S.user.id};const ins=await db.from("questions").insert(p).select("id").single();if(ins.error)throw ins.error;if(p.question_type==="multiple_choice"&&Array.isArray(q.options)){const opts=q.options.map((o,i)=>({question_id:ins.data.id,option_label:o.option_label||String.fromCharCode(65+i),option_text:o.option_text||"",is_correct:!!o.is_correct,sort_order:o.sort_order??i})).filter(o=>o.option_text);if(opts.length){const r=await db.from("question_options").insert(opts);if(r.error)throw r.error}}n++}$("importStatus").textContent=n+" soal berhasil diimpor sebagai draf.";toast(n+" soal berhasil diimpor.");await loadQuestions()}catch(x){$("importStatus").textContent="Impor gagal: "+x.message;toast("Impor gagal. Periksa format file.")}finally{e.target.value=""}};
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "../config.js";
+const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+const $=id=>document.getElementById(id);
+const S={user:null,member:null,role:null,grades:[],subjects:[],classes:[],students:[],questions:[],sets:[],assignments:[],attempts:[],studentData:null,activeAttempt:null,answers:{},timer:null};
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const idEmail=id=>`student.${String(id).trim().toLowerCase()}@students.banksoal.invalid`;
+const toast=m=>{const e=$("toast");e.textContent=m;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),3200)};
+const msg=(id,m,bad=false)=>{const e=$(id);if(e){e.textContent=m;e.style.color=bad?"#b54f4f":"#16776d"}};
+const labelGrade=g=>`${g.school_level} · ${g.grade_name}`;
+const api=async(name,body)=>{const {data,error}=await db.functions.invoke(name,{body});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data};
+const isAdmin=()=>["owner","admin"].includes(S.member?.role);
+function show(screen){["authScreen","pendingScreen","appShell"].forEach(x=>$(x).classList.toggle("hidden",x!==screen))}
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
+$("pendingOut").onclick=()=>db.auth.signOut();
+$("signOut").onclick=()=>db.auth.signOut();
+$("authForm").onsubmit=async e=>{
+ e.preventDefault();const b=$("loginButton");b.disabled=true;msg("authMessage","Memeriksa akun…");
+ try{
+  const identity=$("loginId").value.trim(),email=identity.includes("@")?identity:idEmail(identity.toUpperCase());
+  const {data,error}=await db.auth.signInWithPassword({email,password:$("loginPassword").value});
+  if(error)throw error;await accept(data.user);
+ }catch(err){msg("authMessage",err.message||"Tidak dapat masuk. Periksa ID dan kata sandi.",true)}
+ finally{b.disabled=false}
+};
+db.auth.onAuthStateChange(async(_event,session)=>{
+ if(!session){S.user=null;S.member=null;S.role=null;show("authScreen")}
+});
+async function accept(user){
+ S.user=user;
+ const {data,error}=await db.from("app_members").select("role,display_name").eq("user_id",user.id).maybeSingle();
+ if(error)throw error;
+ if(!data){$("pendingMessage").textContent="Akun ini belum terdaftar di Bank-Soal. Hubungi Admin/Guru.";show("pendingScreen");return}
+ S.member=data;S.role=data.role;
+ $("userName").textContent=data.display_name||user.email||"Pengguna";
+ $("userRole").textContent=isAdmin()?"Admin / Guru":"Siswa";
+ $("avatar").textContent=($("userName").textContent[0]||"B").toUpperCase();
+ $("sideSubtitle").textContent=isAdmin()?"RUANG KERJA GURU":"RUANG BELAJAR SISWA";
+ await loadLookups();
+ if(isAdmin())await renderAdmin("overview");else await renderStudent("home");
+}
+async function loadLookups(){
+ const [g,s]=await Promise.all([
+  db.from("grade_levels").select("id,school_level,grade_code,grade_name,sort_order").order("sort_order"),
+  db.from("subjects").select("id,name").eq("is_active",true).order("name")
+ ]);
+ if(g.error)throw g.error;if(s.error)throw s.error;S.grades=g.data||[];S.subjects=s.data||[];
+}
+const adminNav=[["overview","Ringkasan","⌂"],["students","Data siswa","♙"],["classes","Kelas","▦"],["questions","Bank soal","▤"],["packages","Paket soal","▣"],["schedule","Jadwal tugas","◷"],["evaluation","Evaluasi","▤"]];
+const studentNav=[["home","Beranda","⌂"],["tasks","Tugas & ujian","▣"],["history","Riwayat nilai","◷"],["profile","Profil","♙"]];
+function setNav(items,active,fn){
+ $("navigation").innerHTML=items.map(([k,n,ic])=>`<button class="nav ${k===active?"active":""}" data-nav="${k}"><i>${ic}</i><span>${n}</span></button>`).join("");
+ $("navigation").querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>fn(b.dataset.nav));
+}
+function setPage(title,html){$("pageTitle").textContent=title;$("pageContent").innerHTML=html;show("appShell");}
+function fmt(d){return d?new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short"}).format(new Date(d)):"—"}
+function statusPill(s){const map={draft:"Draf",ready:"Siap digunakan",scheduled:"Terjadwal",published:"Aktif",closed:"Ditutup",submitted:"Menunggu penilaian",graded:"Dinilai",in_progress:"Sedang dikerjakan",archived:"Arsip"};return `<span class="pill ${esc(s)}">${esc(map[s]||s)}</span>`}
+async function renderAdmin(page){
+ setNav(adminNav,page,renderAdmin);
+ if(page==="overview"){
+  const [q,s,st,as]=await Promise.all([
+   db.from("questions").select("id",{count:"exact",head:true}),
+   db.from("question_sets").select("id",{count:"exact",head:true}),
+   api("school-api",{action:"list_students"}),
+   api("school-api",{action:"admin_assignments"})
+  ]);
+  setPage("Ringkasan",`<div class="heading"><div><div class="eyebrow">DASHBOARD GURU</div><h1>Selamat datang di ruang kerja.</h1><p class="muted">Kelola siswa, materi, tugas, dan evaluasi dari satu tempat.</p></div><span class="date-chip">${fmt(new Date())}</span></div>
+  <div class="stats"><article><span>Total soal</span><b>${q.count??0}</b><small>Dalam bank soal</small></article><article><span>Paket soal</span><b>${s.count??0}</b><small>Perangkat asesmen</small></article><article><span>Siswa</span><b>${st.students?.length??0}</b><small>Akun terdaftar</small></article><article><span>Penugasan</span><b>${as.assignments?.length??0}</b><small>Jadwal tugas dan ujian</small></article></div>
+  <div class="columns"><section class="panel"><div class="panel-head"><div><div class="eyebrow">AKTIVITAS</div><h2>Jadwal terbaru</h2></div><button class="link" data-go="schedule">Lihat semua →</button></div>
+  ${(as.assignments||[]).slice(0,5).map(a=>`<div class="recent-item"><div class="recent-index">◷</div><div class="recent-copy"><b>${esc(a.title)}</b><small>${fmt(a.available_from)} · ${esc(a.question_sets?.title||"Paket")}</small></div>${statusPill(a.status)}</div>`).join("")||'<div class="empty">Belum ada jadwal. Buat tugas atau ujian pertama.</div>'}</section>
+  <section class="panel"><div class="eyebrow">AKSES CEPAT</div><h2>Mulai mengelola</h2><button class="quick" data-go="students"><b>＋</b><span><strong>Tambah siswa</strong><small>Buat ID dan kata sandi siswa</small></span>→</button><button class="quick" data-go="questions"><b>＋</b><span><strong>Tambah soal</strong><small>PG, esai, dan jawaban singkat</small></span>→</button><button class="quick" data-go="schedule"><b>◷</b><span><strong>Jadwalkan ujian</strong><small>Tentukan kelas dan tenggat</small></span>→</button></section></div>`);
+  $("pageContent").querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>renderAdmin(b.dataset.go));
+  return;
+ }
+ if(page==="students")return loadStudents();
+ if(page==="classes")return loadClasses();
+ if(page==="questions")return loadQuestions();
+ if(page==="packages")return loadPackages();
+ if(page==="schedule")return loadSchedule();
+ if(page==="evaluation")return loadEvaluation();
+}
+async function loadStudents(){
+ const d=await api("school-api",{action:"list_students"});S.students=d.students||[];
+ setPage("Data siswa",`<div class="heading"><div><div class="eyebrow">MANAJEMEN PESERTA DIDIK</div><h1>Data siswa</h1><p class="muted">Admin membuat akun dan memberikan ID serta kata sandi awal.</p></div><button id="newStudent" class="btn primary">＋ Tambah siswa</button></div>
+ <div class="filters"><input id="studentSearch" type="search" placeholder="Cari nama atau ID siswa…"><select id="studentLevel"><option value="">Semua jenjang</option><option>SD</option><option>SMP</option><option>SMA</option></select></div>
+ <div class="list-head"><span id="studentCount">${S.students.length} siswa</span><button id="exportStudents" class="btn outline small">↓ Ekspor daftar</button></div>
+ <div id="studentList" class="table-list"></div>`);
+ const draw=()=>{const q=$("studentSearch").value.toLowerCase(),lv=$("studentLevel").value;const rows=S.students.filter(s=>(!q||s.full_name.toLowerCase().includes(q)||s.student_id.toLowerCase().includes(q))&&(!lv||s.grade_levels?.school_level===lv));$("studentCount").textContent=rows.length+" siswa";$("studentList").innerHTML=rows.map(s=>`<div class="data-row"><div class="avatar">${esc(s.full_name[0])}</div><div class="data-main"><b>${esc(s.full_name)}</b><small>${esc(s.student_id)} · ${esc(s.grade_levels?.school_level)} ${esc(s.grade_levels?.grade_name)}</small></div><div class="data-meta">${esc((s.class_memberships||[]).find(x=>!x.left_at)?.class_groups?.name||"Belum ada kelas")}</div><span class="pill ${s.status==="active"?"published":"archived"}">${esc(s.status)}</span><button class="mini" data-reset="${s.user_id}">Reset sandi</button></div>`).join("")||'<div class="empty">Tidak ada siswa yang cocok.</div>';};
+ draw();$("studentSearch").oninput=draw;$("studentLevel").onchange=draw;
+ $("newStudent").onclick=async()=>{await fillGrades("studentGrade");await fillClasses("studentClass");$("studentForm").reset();$("studentDialog").showModal()};
+ $("studentForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;msg("studentMessage","Membuat akun siswa…");try{const r=await api("school-api",{action:"create_student",student_id:$("studentId").value,full_name:$("studentName").value,grade_level_id:$("studentGrade").value,class_id:$("studentClass").value,password:$("studentPassword").value});toast("Akun "+r.student_id+" berhasil dibuat.");$("studentDialog").close();await loadStudents()}catch(x){msg("studentMessage",x.message,true)}finally{b.disabled=false}};
+ $("studentList").querySelectorAll("[data-reset]").forEach(b=>b.onclick=async()=>{const p=prompt("Masukkan kata sandi baru (minimal 8 karakter):");if(!p)return;try{await api("school-api",{action:"reset_student_password",user_id:b.dataset.reset,password:p});toast("Kata sandi berhasil diatur ulang.")}catch(e){toast(e.message)}});
+ $("exportStudents").onclick=()=>download("daftar-siswa.json",S.students.map(({user_id,student_id,full_name,status,grade_levels})=>({user_id,student_id,full_name,status,grade:grade_levels})));
+}
+async function fillGrades(id){$(id).innerHTML=S.grades.map(g=>`<option value="${g.id}">${esc(labelGrade(g))}</option>`).join("")}
+async function fillClasses(id,gradeId=""){const d=await api("school-api",{action:"list_classes"});S.classes=d.classes||[];$(id).innerHTML='<option value="">Tanpa rombel</option>'+S.classes.filter(c=>!gradeId||c.grade_level_id===gradeId).map(c=>`<option value="${c.id}">${esc(c.name)} · ${esc(c.academic_year)}</option>`).join("")}
+async function loadClasses(){
+ const d=await api("school-api",{action:"list_classes"});S.classes=d.classes||[];
+ setPage("Kelas",`<div class="heading"><div><div class="eyebrow">ROMBONGAN BELAJAR</div><h1>Kelas & jenjang</h1><p class="muted">Atur rombel untuk SD, SMP, dan SMA.</p></div><button id="newClass" class="btn primary">＋ Buat kelas</button></div><div class="card-grid" id="classList">${S.classes.map(c=>`<article class="panel class-card"><div class="class-icon">${esc(c.grade_levels?.school_level)}</div><div class="eyebrow">${esc(c.grade_levels?.grade_name)} · ${esc(c.academic_year)}</div><h2>${esc(c.name)}</h2><p class="muted">${c.class_memberships?.length||0} siswa terdaftar</p></article>`).join("")||'<div class="empty">Belum ada rombongan belajar.</div>'}</div>`);
+ $("newClass").onclick=async()=>{await fillGrades("classGrade");$("classForm").reset();$("classDialog").showModal()};
+ $("classForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{await api("school-api",{action:"create_class",grade_level_id:$("classGrade").value,name:$("className").value,academic_year:$("academicYear").value,homeroom_teacher:$("homeroomTeacher").value});$("classDialog").close();toast("Kelas berhasil dibuat.");await loadClasses()}catch(x){msg("classMessage",x.message,true)}finally{b.disabled=false}};
+}
+async function loadQuestions(){
+ const {data,error}=await db.from("questions").select("id,prompt,question_type,difficulty,bloom_level,review_status,grade_level_id,subject_id,answer_key,explanation,stimulus,question_options(id,option_label,option_text,is_correct,sort_order),subjects(name),grade_levels(school_level,grade_name)").order("created_at",{ascending:false}).limit(500);
+ if(error)throw error;S.questions=data||[];
+ setPage("Bank soal",`<div class="heading"><div><div class="eyebrow">KOLEKSI PERTANYAAN</div><h1>Bank soal</h1><p class="muted">Susun soal pilihan ganda, esai, dan jawaban singkat.</p></div><button id="newQuestion" class="btn primary">＋ Buat soal</button></div>
+ <div class="filters"><input id="questionSearch" type="search" placeholder="Cari pertanyaan atau kata kunci…"><select id="questionFilter"><option value="">Semua tipe</option><option value="multiple_choice">Pilihan ganda</option><option value="essay">Esai</option><option value="short_answer">Jawaban singkat</option></select></div><div id="questionList" class="table-list"></div>`);
+ const draw=()=>{const q=$("questionSearch").value.toLowerCase(),t=$("questionFilter").value;const rows=S.questions.filter(x=>(!q||x.prompt.toLowerCase().includes(q))&&(!t||x.question_type===t));$("questionList").innerHTML=rows.map(x=>`<div class="question-row"><div class="question-main"><b>${esc(x.prompt)}</b><small>${esc(x.subjects?.name)} · ${esc(x.grade_levels?.school_level)} ${esc(x.grade_levels?.grade_name)} · ${esc(x.question_type)}</small></div>${statusPill(x.review_status)}<button class="mini" data-editq="${x.id}">Edit</button><button class="mini danger" data-delq="${x.id}">Hapus</button></div>`).join("")||'<div class="empty">Belum ada pertanyaan.</div>';};
+ draw();$("questionSearch").oninput=draw;$("questionFilter").onchange=draw;
+ $("newQuestion").onclick=()=>openQuestion();bindQuestionActions();
+}
+function bindQuestionActions(){
+ $("questionList").querySelectorAll("[data-editq]").forEach(b=>b.onclick=()=>openQuestion(S.questions.find(q=>q.id===b.dataset.editq)));
+ $("questionList").querySelectorAll("[data-delq]").forEach(b=>b.onclick=async()=>{if(!confirm("Hapus soal ini?"))return;const {error}=await db.from("questions").delete().eq("id",b.dataset.delq);if(error)toast(error.message);else{toast("Soal dihapus.");await loadQuestions()}});
+}
+function renderOptionInputs(options=[]){
+ $("optionRows").innerHTML=["A","B","C","D"].map((l,i)=>{const o=options.find(x=>x.option_label===l)||{};return `<div class="option-row"><input type="radio" name="correctOption" value="${l}" ${o.is_correct?"checked":""}><input data-opt="${l}" value="${esc(o.option_text||"")}" placeholder="Pilihan ${l}"><b>${l}</b></div>`}).join("");
+ if(!options.some(x=>x.is_correct))$("optionRows").querySelector('[value="A"]').checked=true;
+}
+function openQuestion(q=null){
+ $("questionForm").reset();$("questionId").value=q?.id||"";$("questionTitle").textContent=q?"Edit pertanyaan":"Tambah pertanyaan";
+ $("questionPrompt").value=q?.prompt||"";$("questionStimulus").value=q?.stimulus||"";$("questionType").value=q?.question_type||"multiple_choice";
+ $("questionDifficulty").value=q?.difficulty||"medium";$("questionBloom").value=q?.bloom_level||"C2";$("questionAnswer").value=q?.answer_key||"";$("questionExplanation").value=q?.explanation||"";$("questionStatus").value=q?.review_status||"draft";
+ $("questionSubject").innerHTML=S.subjects.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");$("questionGrade").innerHTML='<option value="">Umum</option>'+S.grades.map(x=>`<option value="${x.id}">${esc(labelGrade(x))}</option>`).join("");
+ $("questionSubject").value=q?.subject_id||S.subjects[0]?.id||"";$("questionGrade").value=q?.grade_level_id||"";
+ renderOptionInputs(q?.question_options||[]);$("optionEditor").classList.toggle("hidden",$("questionType").value!=="multiple_choice");
+ $("questionType").onchange=()=>$("optionEditor").classList.toggle("hidden",$("questionType").value!=="multiple_choice");
+ $("questionDialog").showModal();
+}
+$("questionForm").onsubmit=async e=>{
+ e.preventDefault();const b=e.submitter;b.disabled=true;msg("questionMessage","Menyimpan soal…");
+ try{
+  const id=$("questionId").value,payload={prompt:$("questionPrompt").value,stimulus:$("questionStimulus").value||null,question_type:$("questionType").value,subject_id:$("questionSubject").value,grade_level_id:$("questionGrade").value||null,difficulty:$("questionDifficulty").value,bloom_level:$("questionBloom").value,answer_key:$("questionAnswer").value||null,explanation:$("questionExplanation").value||null,review_status:$("questionStatus").value};
+  let qid=id;
+  if(id){const {error}=await db.from("questions").update(payload).eq("id",id);if(error)throw error;await db.from("question_options").delete().eq("question_id",id)}
+  else{const {data,error}=await db.from("questions").insert(payload).select("id").single();if(error)throw error;qid=data.id}
+  if(payload.question_type==="multiple_choice"){
+   const options=["A","B","C","D"].map((l,i)=>({question_id:qid,option_label:l,option_text:$("optionRows").querySelector(`[data-opt="${l}"]`).value.trim(),is_correct:$("optionRows").querySelector(`[value="${l}"]`).checked,sort_order:i})).filter(x=>x.option_text);
+   if(options.length<2||!options.some(x=>x.is_correct))throw new Error("Isi minimal dua pilihan dan tentukan jawaban benar.");
+   const {error}=await db.from("question_options").insert(options);if(error)throw error;
+  }
+  $("questionDialog").close();toast("Soal berhasil disimpan.");await loadQuestions();
+ }catch(x){msg("questionMessage",x.message,true)}finally{b.disabled=false}
+};
+async function loadPackages(){
+ const [sets,qs]=await Promise.all([db.from("question_sets").select("*,subjects(name),grade_levels(school_level,grade_name),question_set_items(id,question_id,points)").order("created_at",{ascending:false}),db.from("questions").select("id,prompt,question_type,grade_level_id,subject_id").eq("review_status","published").order("created_at",{ascending:false})]);
+ if(sets.error)throw sets.error;if(qs.error)throw qs.error;S.sets=sets.data||[];S.questions=qs.data||[];
+ setPage("Paket soal",`<div class="heading"><div><div class="eyebrow">PERANGKAT ASESMEN</div><h1>Paket soal</h1><p class="muted">Gabungkan soal menjadi paket latihan, kuis, atau ujian.</p></div><button id="newPackage" class="btn primary">＋ Buat paket</button></div><div class="card-grid">${S.sets.map(x=>`<article class="panel set-card"><div class="eyebrow">${esc(x.assessment_type.replaceAll("_"," "))}</div><h2>${esc(x.title)}</h2><p class="muted">${esc(x.subjects?.name||"Mapel umum")} · ${esc(x.grade_levels?.school_level||"") } ${esc(x.grade_levels?.grade_name||"")}</p><div class="set-foot"><span>${x.question_set_items?.length||0} soal</span>${statusPill(x.status)}</div></article>`).join("")||'<div class="empty">Belum ada paket soal.</div>'}</div>`);
+ $("newPackage").onclick=async()=>{
+  $("packageForm").reset();await fillGrades("packageGrade");$("packageSubject").innerHTML=S.subjects.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
+  $("packageQuestions").innerHTML=S.questions.map(q=>`<label class="check-row"><input type="checkbox" value="${q.id}"><span>${esc(q.prompt)}</span></label>`).join("")||'<small class="muted">Belum ada soal berstatus Siap digunakan. Terbitkan soal terlebih dahulu.</small>';
+  $("packageDialog").showModal();
+ };
+ $("packageForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{
+  const chosen=[...$("packageQuestions").querySelectorAll("input:checked")].map(x=>x.value);if(!chosen.length)throw new Error("Pilih minimal satu soal.");
+  const payload={title:$("packageTitle").value,grade_level_id:$("packageGrade").value,subject_id:$("packageSubject").value,assessment_type:$("packageType").value,status:$("packageStatus").value,target_total:chosen.length};
+  const {data,error}=await db.from("question_sets").insert(payload).select("id").single();if(error)throw error;
+  const items=chosen.map((question_id,i)=>({question_set_id:data.id,question_id,position:i+1,points:1}));
+  const {error:ie}=await db.from("question_set_items").insert(items);if(ie){await db.from("question_sets").delete().eq("id",data.id);throw ie}
+  $("packageDialog").close();toast("Paket soal berhasil dibuat.");await loadPackages();
+ }catch(x){msg("packageMessage",x.message,true)}finally{b.disabled=false}};
+}
+async function loadSchedule(){
+ const [a,c,p]=await Promise.all([api("school-api",{action:"admin_assignments"}),api("school-api",{action:"list_classes"}),db.from("question_sets").select("id,title,status").eq("status","ready").order("created_at",{ascending:false})]);
+ S.assignments=a.assignments||[];S.classes=c.classes||[];S.sets=p.data||[];
+ setPage("Jadwal tugas",`<div class="heading"><div><div class="eyebrow">TUGAS DAN ASESMEN</div><h1>Jadwal tugas</h1><p class="muted">Atur kapan siswa dapat mulai dan kapan pengumpulan ditutup.</p></div><button id="newAssignment" class="btn primary">＋ Jadwalkan tugas</button></div><div class="table-list">${S.assignments.map(x=>`<div class="data-row"><div class="data-main"><b>${esc(x.title)}</b><small>${esc(x.question_sets?.title)} · Mulai ${fmt(x.available_from)} · Tenggat ${fmt(x.due_at)}</small></div>${statusPill(x.status)}<span class="pill">${(x.assignment_targets||[]).length} target</span></div>`).join("")||'<div class="empty">Belum ada tugas terjadwal. Pastikan paket soal berstatus Siap digunakan.</div>'}</div>`);
+ $("newAssignment").onclick=async()=>{
+  $("assignmentForm").reset();$("assignmentPackage").innerHTML=S.sets.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join("");
+  $("assignmentClasses").innerHTML=S.classes.map(c=>`<label class="check-row"><input type="checkbox" value="${c.id}"><span>${esc(c.name)} · ${esc(c.grade_levels?.school_level)} ${esc(c.grade_levels?.grade_name)}</span></label>`).join("");
+  const now=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);$("assignmentFrom").value=now;
+  $("assignmentDue").value=new Date(Date.now()+86400000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+  $("assignmentDialog").showModal();
+ };
+ $("assignmentForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{
+  const class_ids=[...$("assignmentClasses").querySelectorAll("input:checked")].map(x=>x.value);
+  const from=new Date($("assignmentFrom").value),due=new Date($("assignmentDue").value);
+  await api("school-api",{action:"create_assignment",title:$("assignmentTitle").value,question_set_id:$("assignmentPackage").value,assessment_type:$("assignmentType").value,available_from:from.toISOString(),due_at:due.toISOString(),duration_minutes:Number($("assignmentDuration").value)||null,max_attempts:Number($("assignmentAttempts").value)||1,show_score_at:$("assignmentScoreAt").value?new Date($("assignmentScoreAt").value).toISOString():null,class_ids,shuffle_questions:$("assignmentShuffle").checked,shuffle_options:$("assignmentShuffleOptions").checked,late_submission:$("assignmentLate").checked});
+  $("assignmentDialog").close();toast("Tugas berhasil dijadwalkan.");await loadSchedule();
+ }catch(x){msg("assignmentMessage",x.message,true)}finally{b.disabled=false}};
+}
+async function loadEvaluation(){
+ const {data,error}=await db.from("assessment_attempts").select("id,attempt_no,status,started_at,submitted_at,score,max_score,student_profiles(student_id,full_name),assignments(title),attempt_questions(id,points,question_snapshot,attempt_answers(id,answer_text,selected_option_label,points_awarded,teacher_feedback))").order("created_at",{ascending:false}).limit(200);
+ if(error)throw error;S.attempts=data||[];
+ setPage("Evaluasi",`<div class="heading"><div><div class="eyebrow">HASIL ASESMEN</div><h1>Evaluasi siswa</h1><p class="muted">Pantau pengumpulan dan nilai; esai perlu diperiksa guru.</p></div></div><div class="table-list">${S.attempts.map(a=>`<article class="panel evaluation-card"><div class="data-row"><div class="data-main"><b>${esc(a.student_profiles?.full_name)} · ${esc(a.student_profiles?.student_id)}</b><small>${esc(a.assignments?.title)} · ${fmt(a.submitted_at||a.started_at)}</small></div>${statusPill(a.status)}<strong>${a.score===null?"Menunggu":Number(a.score).toFixed(1)+" / "+Number(a.max_score).toFixed(1)}</strong></div><div class="essay-list">${(a.attempt_questions||[]).filter(q=>q.question_snapshot?.question_type==="essay").map(q=>`<div class="essay-row"><div><b>${esc(q.question_snapshot.prompt)}</b><p>${esc(q.attempt_answers?.[0]?.answer_text||"Tidak ada jawaban")}</p></div><div><input type="number" min="0" max="${q.points}" step="0.5" value="${q.attempt_answers?.[0]?.points_awarded??""}" placeholder="/ ${q.points}" data-score="${q.id}"><button class="mini" data-grade="${q.id}">Nilai esai</button></div></div>`).join("")}</div></article>`).join("")||'<div class="empty">Belum ada siswa yang mengumpulkan tugas.</div>'}</div>`);
+ $("pageContent").querySelectorAll("[data-grade]").forEach(b=>b.onclick=async()=>{const qid=b.dataset.grade,score=$("pageContent").querySelector(`[data-score="${qid}"]`).value;if(score==="")return toast("Masukkan nilai terlebih dahulu.");try{await api("school-exam",{action:"grade_essay",attempt_question_id:qid,points_awarded:Number(score)});toast("Nilai esai tersimpan.");await loadEvaluation()}catch(e){toast(e.message)}});
+}
+async function renderStudent(page){
+ setNav(studentNav,page,renderStudent);
+ const data=await api("school-exam",{action:"dashboard"});S.studentData=data;
+ const tasks=data.assignments||[],attempts=data.attempts||[],now=Date.now();
+ if(page==="home"){
+  const active=tasks.filter(t=>new Date(t.available_from)<=now&&new Date(t.due_at)>=now);
+  setPage("Beranda",`<div class="heading"><div><div class="eyebrow">RUANG BELAJAR SISWA</div><h1>Halo, ${esc(data.profile.full_name)}!</h1><p class="muted">${esc(data.profile.grade_levels?.school_level)} · ${esc(data.profile.grade_levels?.grade_name)} · ${esc((data.classes||[]).map(c=>c.name).join(", ")||"Belum masuk kelas")}</p></div><span class="date-chip">${new Date().toLocaleDateString("id-ID",{dateStyle:"full"})}</span></div>
+  <div class="stats"><article><span>Tugas tersedia</span><b>${tasks.length}</b><small>Semua penugasan</small></article><article><span>Sedang aktif</span><b>${active.length}</b><small>Dapat dikerjakan sekarang</small></article><article><span>Selesai</span><b>${attempts.filter(a=>a.status!=="in_progress").length}</b><small>Riwayat pengumpulan</small></article><article><span>Perlu diperiksa</span><b>${attempts.filter(a=>a.status==="submitted").length}</b><small>Menunggu penilaian guru</small></article></div>
+  <section class="panel"><div class="panel-head"><div><div class="eyebrow">TUGAS TERDEKAT</div><h2>Jadwal belajar</h2></div><button class="link" data-go="tasks">Lihat semua →</button></div>${tasks.slice(0,4).map(taskCard).join("")||'<div class="empty">Belum ada tugas dari guru.</div>'}</section>`);
+  $("pageContent").querySelector("[data-go]")?.addEventListener("click",()=>renderStudent("tasks"));return;
+ }
+ if(page==="tasks"){
+  setPage("Tugas & ujian",`<div class="heading"><div><div class="eyebrow">DAFTAR PENUGASAN</div><h1>Tugas dan ujian</h1><p class="muted">Perhatikan waktu mulai dan tenggat sebelum mengerjakan.</p></div></div><div class="task-grid">${tasks.map(taskCard).join("")||'<div class="empty">Belum ada tugas yang diberikan.</div>'}</div>`);
+  $("pageContent").querySelectorAll("[data-start]").forEach(b=>b.onclick=()=>startExam(b.dataset.start));return;
+ }
+ if(page==="history"){
+  setPage("Riwayat nilai",`<div class="heading"><div><div class="eyebrow">PERKEMBANGAN BELAJAR</div><h1>Riwayat pengerjaan</h1><p class="muted">Nilai ditampilkan setelah waktu rilis yang ditentukan guru.</p></div></div><div class="table-list">${attempts.map(a=>{const t=tasks.find(x=>x.id===a.assignment_id);const visible=t?.show_score_at&&Date.now()>=new Date(t.show_score_at);return `<div class="data-row"><div class="data-main"><b>${esc(t?.title||"Tugas")}</b><small>Percobaan ${a.attempt_no} · ${fmt(a.submitted_at||a.started_at)}</small></div>${statusPill(a.status)}<strong>${visible&&a.score!==null?Number(a.score).toFixed(1)+" / "+Number(a.max_score).toFixed(1):"—"}</strong></div>`}).join("")||'<div class="empty">Belum ada riwayat pengerjaan.</div>'}</div>`);return;
+ }
+ if(page==="profile"){
+  setPage("Profil",`<div class="heading"><div><div class="eyebrow">AKUN SISWA</div><h1>Profil saya</h1><p class="muted">Informasi akun yang diberikan oleh guru.</p></div></div><section class="panel profile-panel"><div class="profile-large">${esc(data.profile.full_name[0])}</div><h2>${esc(data.profile.full_name)}</h2><p class="muted">ID siswa: <b>${esc(data.profile.student_id)}</b></p><p class="muted">${esc(data.profile.grade_levels?.school_level)} · ${esc(data.profile.grade_levels?.grade_name)}</p><hr><form id="passwordForm" class="stack"><h2>Ganti kata sandi</h2><label class="field">Kata sandi baru<input id="newPassword" type="password" minlength="8" required placeholder="Minimal 8 karakter"></label><button class="btn primary">Simpan kata sandi</button><p id="passwordMessage" class="message"></p></form></section>`);
+  $("passwordForm").onsubmit=async e=>{e.preventDefault();try{await api("school-exam",{action:"change_password",password:$("newPassword").value});toast("Kata sandi berhasil diganti.")}catch(x){msg("passwordMessage",x.message,true)}};return;
+ }
+}
+function taskCard(t){
+ const now=Date.now(),start=new Date(t.available_from).getTime(),end=new Date(t.due_at).getTime();
+ const can=start<=now&&end>=now;
+ const label=start>now?"Belum dibuka":end<now?"Tenggat lewat":"Sedang berlangsung";
+ return `<article class="panel task-card"><div class="task-top"><span class="pill">${esc(t.assessment_type)}</span><span class="pill ${can?"published":""}">${label}</span></div><h2>${esc(t.title)}</h2><p class="muted">${esc(t.description||t.question_sets?.title||"Kerjakan sesuai petunjuk guru.")}</p><div class="task-meta"><span>◷ Mulai: ${fmt(t.available_from)}</span><span>⌛ Tenggat: ${fmt(t.due_at)}</span><span>▤ ${t.question_sets?.question_set_items?.length??"—"} soal</span></div><button class="btn ${can?"primary":"outline"} wide" data-start="${t.id}" ${can?"":"disabled"}>${can?"Mulai mengerjakan":"Belum tersedia"}</button></article>`;
+}
+async function startExam(id){
+ try{
+  const a=await api("school-exam",{action:"start",assignment_id:id});S.activeAttempt=a;S.answers={};
+  const deadline=a.duration_minutes?Date.now()+a.duration_minutes*60000:null;
+  const draw=()=>{
+   $("examContent").innerHTML=`<div class="exam-head"><div><div class="eyebrow">LEMBAR PENGERJAAN</div><h2>Kerjakan dengan teliti</h2></div><div id="examTimer" class="timer">${deadline?Math.max(0,Math.ceil((deadline-Date.now())/60000))+" menit":"Tanpa batas waktu"}</div></div>
+   <div class="exam-progress">${a.questions.length} pertanyaan · Jawaban tersimpan selama sesi ini</div>
+   <div class="exam-questions">${a.questions.map((q,i)=>`<article class="exam-question"><div class="question-number">SOAL ${i+1} · ${Number(q.points)} poin</div>${q.question_snapshot.stimulus?`<div class="stimulus">${esc(q.question_snapshot.stimulus)}</div>`:""}<h3>${esc(q.question_snapshot.prompt)}</h3>${q.question_snapshot.question_type==="multiple_choice"?q.question_snapshot.options.map(o=>`<label class="exam-option"><input type="radio" name="ans-${q.id}" value="${o.label}" ${S.answers[q.id]?.selected_option_label===o.label?"checked":""}><span><b>${o.label}.</b> ${esc(o.text)}</span></label>`).join(""):`<textarea rows="4" data-answer="${q.id}" placeholder="Tuliskan jawaban Anda…">${esc(S.answers[q.id]?.answer_text||"")}</textarea>`}</article>`).join("")}</div>
+   <div class="exam-submit"><p class="muted">Pastikan semua jawaban sudah diperiksa sebelum dikirim.</p><button id="submitExam" class="btn primary">Kumpulkan jawaban</button></div>`;
+   $("examContent").querySelectorAll('input[type="radio"]').forEach(x=>x.onchange=()=>{const q=x.name.slice(4);S.answers[q]={...(S.answers[q]||{}),selected_option_label:x.value}});
+   $("examContent").querySelectorAll("[data-answer]").forEach(x=>x.oninput=()=>{S.answers[x.dataset.answer]={...(S.answers[x.dataset.answer]||{}),answer_text:x.value}});
+   $("submitExam").onclick=submitExam;
+  };
+  draw();$("examDialog").showModal();
+  if(deadline){S.timer=setInterval(()=>{const left=deadline-Date.now();const t=$("examTimer");if(t)t.textContent=Math.max(0,Math.ceil(left/60000))+" menit tersisa";if(left<=0){clearInterval(S.timer);submitExam(true)}},10000)}
+ }catch(e){toast(e.message)}
+}
+async function submitExam(auto=false){
+ if(!S.activeAttempt)return;if(!auto&&!confirm("Kumpulkan jawaban sekarang?"))return;
+ const b=$("submitExam");if(b)b.disabled=true;
+ try{
+  const answers=Object.entries(S.answers).map(([attempt_question_id,a])=>({attempt_question_id,...a}));
+  const result=await api("school-exam",{action:"submit",attempt_id:S.activeAttempt.attempt_id,answers});
+  clearInterval(S.timer);$("examDialog").close();S.activeAttempt=null;
+  toast(result.essays_pending? "Jawaban terkirim. Esai menunggu penilaian guru.":`Jawaban terkirim. Skor otomatis: ${result.objective_score}.`);
+  await renderStudent("tasks");
+ }catch(e){if(b)b.disabled=false;toast(e.message)}
+}
+function download(name,data){const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+try{const {data:{session}}=await db.auth.getSession();if(session)await accept(session);else show("authScreen")}catch(e){msg("authMessage",e.message,true);show("authScreen")}
