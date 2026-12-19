@@ -166,7 +166,7 @@ Deno.serve(async (req: Request) => {
         max_attempts: Math.min(10,Math.max(1,Number(body.max_attempts)||1)),
         shuffle_questions: !!body.shuffle_questions, shuffle_options: !!body.shuffle_options,
         late_submission: !!body.late_submission,
-        show_score_at: body.show_score_at ? new Date(body.show_score_at).toISOString() : null,
+        show_score_at: body.show_score_at ? new Date(body.show_score_at).toISOString() : due.toISOString(),
         show_explanation_at: body.show_explanation_at ? new Date(body.show_explanation_at).toISOString() : null,
         created_by: user.id,
       }).select("id").single();
