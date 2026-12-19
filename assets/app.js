@@ -46,8 +46,8 @@ async function loadLookups(){
  ]);
  if(g.error)throw g.error;if(s.error)throw s.error;S.grades=g.data||[];S.subjects=s.data||[];
 }
-const adminNav=[["overview","Ringkasan","⌂"],["students","Data siswa","♙"],["classes","Kelas","▦"],["questions","Bank soal","▤"],["packages","Paket soal","▣"],["schedule","Jadwal tugas","◷"],["evaluation","Evaluasi","▤"]];
-const studentNav=[["home","Beranda","⌂"],["tasks","Tugas & ujian","▣"],["history","Riwayat nilai","◷"],["profile","Profil","♙"]];
+const adminNav=[["overview","Ringkasan","⌂"],["students","Data siswa","♙"],["classes","Kelas","▦"],["materials","Materi belajar","▧"],["questions","Bank soal","▤"],["packages","Paket soal","▣"],["schedule","Jadwal tugas","◷"],["evaluation","Evaluasi","▤"]];
+const studentNav=[["home","Beranda","⌂"],["materials","Materi belajar","▧"],["tasks","Tugas & ujian","▣"],["history","Riwayat nilai","◷"],["profile","Profil","♙"]];
 function setNav(items,active,fn){
  $("navigation").innerHTML=items.map(([k,n,ic])=>`<button class="nav ${k===active?"active":""}" data-nav="${k}"><i>${ic}</i><span>${n}</span></button>`).join("");
  $("navigation").querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>fn(b.dataset.nav));
@@ -74,6 +74,7 @@ async function renderAdmin(page){
  }
  if(page==="students")return loadStudents();
  if(page==="classes")return loadClasses();
+ if(page==="materials")return loadMaterials();
  if(page==="questions")return loadQuestions();
  if(page==="packages")return loadPackages();
  if(page==="schedule")return loadSchedule();
@@ -160,6 +161,22 @@ async function loadPackages(){
   $("packageDialog").close();toast("Paket soal berhasil dibuat.");await loadPackages();
  }catch(x){msg("packageMessage",x.message,true)}finally{b.disabled=false}};
 }
+async function loadMaterials(){
+ const d=await api("school-api",{action:"list_materials"}),materials=d.materials||[];
+ setPage("Materi belajar",`<div class="heading"><div><div class="eyebrow">KONTEN PEMBELAJARAN</div><h1>Materi belajar</h1><p class="muted">Susun bahan belajar sesuai jenjang dan mata pelajaran.</p></div><button id="newMaterial" class="btn primary">＋ Tambah materi</button></div>
+ <div class="card-grid">${materials.map(m=>`<article class="panel material-card"><div class="eyebrow">${esc(m.grade_levels?.school_level)} · ${esc(m.grade_levels?.grade_name)}</div><h2>${esc(m.title)}</h2><p class="muted">${esc(m.summary||m.subjects?.name||"Materi pembelajaran")}</p><div class="set-foot">${statusPill(m.status)}<span>${fmt(m.available_from)}</span></div></article>`).join("")||'<div class="empty">Belum ada materi. Tambahkan bahan belajar pertama.</div>'}</div>`);
+ $("newMaterial").onclick=async()=>{
+  $("materialForm").reset();await fillGrades("materialGrade");
+  $("materialSubject").innerHTML='<option value="">Umum</option>'+S.subjects.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  $("materialFrom").value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+  $("materialDialog").showModal();
+ };
+ $("materialForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{
+  const from=$("materialFrom").value?new Date($("materialFrom").value).toISOString():new Date().toISOString();
+  await api("school-api",{action:"create_material",title:$("materialTitle").value,summary:$("materialSummary").value,content:$("materialContent").value,grade_level_id:$("materialGrade").value,subject_id:$("materialSubject").value,status:$("materialStatus").value,available_from:from});
+  $("materialDialog").close();toast("Materi berhasil disimpan.");await loadMaterials();
+ }catch(x){msg("materialMessage",x.message,true)}finally{b.disabled=false}};
+}
 async function loadSchedule(){
  const [a,c,p]=await Promise.all([api("school-api",{action:"admin_assignments"}),api("school-api",{action:"list_classes"}),db.from("question_sets").select("id,title,status").eq("status","ready").order("created_at",{ascending:false})]);
  S.assignments=a.assignments||[];S.classes=c.classes||[];S.sets=p.data||[];
@@ -195,6 +212,12 @@ async function renderStudent(page){
   ${data.profile.must_change_password?'<div class="notice">Kata sandi awal masih digunakan. Demi keamanan, segera ganti kata sandi melalui menu Profil.</div>':""}
   <section class="panel"><div class="panel-head"><div><div class="eyebrow">TUGAS TERDEKAT</div><h2>Jadwal belajar</h2></div><button class="link" data-go="tasks">Lihat semua →</button></div>${tasks.slice(0,4).map(taskCard).join("")||'<div class="empty">Belum ada tugas dari guru.</div>'}</section>`);
   $("pageContent").querySelector("[data-go]")?.addEventListener("click",()=>renderStudent("tasks"));return;
+ }
+ if(page==="materials"){
+  const materials=data.materials||[];
+  setPage("Materi belajar",`<div class="heading"><div><div class="eyebrow">BAHAN PEMBELAJARAN</div><h1>Materi untuk dipelajari</h1><p class="muted">Materi yang disediakan guru untuk jenjang Anda.</p></div></div><div class="card-grid">${materials.map(m=>`<article class="panel material-card"><div class="eyebrow">${esc(m.subjects?.name||"Materi umum")}</div><h2>${esc(m.title)}</h2><p class="muted">${esc(m.summary||"Baca dan pelajari materi berikut.")}</p><button class="btn outline wide" data-read-material="${m.id}">Buka materi →</button></article>`).join("")||'<div class="empty">Belum ada materi untuk kelas Anda.</div>'}</div>`);
+  $("pageContent").querySelectorAll("[data-read-material]").forEach(b=>b.onclick=()=>{const m=materials.find(x=>x.id===b.dataset.readMaterial);$("examContent").innerHTML=`<div class="exam-head"><div><div class="eyebrow">MATERI PEMBELAJARAN</div><h2>${esc(m.title)}</h2></div><button class="x" id="closeMaterial">×</button></div><p class="muted">${esc(m.summary||"")}</p><div class="material-body">${esc(m.content)}</div>`;$("closeMaterial").onclick=()=>$("examDialog").close();$("examDialog").showModal()});
+  return;
  }
  if(page==="tasks"){
   setPage("Tugas & ujian",`<div class="heading"><div><div class="eyebrow">DAFTAR PENUGASAN</div><h1>Tugas dan ujian</h1><p class="muted">Perhatikan waktu mulai dan tenggat sebelum mengerjakan.</p></div></div><div class="task-grid">${tasks.map(taskCard).join("")||'<div class="empty">Belum ada tugas yang diberikan.</div>'}</div>`);
