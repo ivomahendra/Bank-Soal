@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 const url=Deno.env.get("SUPABASE_URL")!;
 const secret=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
 const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
 const res=(x:unknown,s=200)=>new Response(JSON.stringify(x),{status:s,headers:cors});
 const txt=(x:unknown,n=500)=>String(x??"").trim().slice(0,n);
 async function auth(req:Request,admin=false){
