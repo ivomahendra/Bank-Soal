@@ -80,9 +80,11 @@ GitHub Pages tidak menjalankan backend. Semua operasi sensitif dilakukan oleh Su
 
 Jalankan migration berurutan hanya pada database yang sesuai. Migration sudah diterapkan pada project Supabase `xeqrwekxztwhxtfensla`:
 
-1. `202612190001_school_scheduling_and_assessments.sql`
-2. `202612190002_protect_assessment_answer_keys.sql`
-3. `202612190003_admin_assessment_review_access.sql`
+1. `20261219022842_school_scheduling_and_assessments.sql`
+2. `20261219022915_protect_assessment_answer_keys.sql`
+3. `20261219022956_admin_assessment_review_access.sql`
+4. `20261219023318_consolidate_assessment_rls_policies.sql`
+4. `20261219023318_consolidate_assessment_rls_policies.sql`
 
 Jangan jalankan ulang baseline `database/schema.sql` atau migration yang sudah tercatat.
 
