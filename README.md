@@ -9,6 +9,7 @@ Aplikasi web untuk menyusun dan mengelola bank soal pendidikan. Frontend statis 
 - [x] Referensi awal: 12 tingkat kelas SD–SMA, 11 mata pelajaran, Kurikulum Merdeka.
 - [x] UI responsif baru: dashboard, bank soal, paket/kisi-kisi, materi/indikator, impor/cadangan.
 - [x] CRUD soal PG/esai/jawaban singkat, filter, ekspor JSON, impor JSON.
+- [x] Snapshot skema database tersimpan di `database/schema.sql`.
 - [ ] Aktivasi akun pemilik pertama.
 - [ ] Uji browser end-to-end dan audit akses setelah aktivasi.
 - [ ] Publikasi hosting statis.
@@ -45,6 +46,10 @@ Buka `http://localhost:8000`.
 
 Supabase Free tidak menyediakan backup database otomatis. Gunakan menu **Impor & cadangan** untuk mengekspor koleksi soal secara berkala dan simpan file di luar Supabase/GitHub.
 
+## Skema database
+
+Snapshot DDL awal dan kebijakan akses tersedia di [`database/schema.sql`](database/schema.sql). File ini adalah baseline untuk proyek baru; jangan jalankan ulang pada database yang sudah berisi tabel.
+
 ## Tabel
 
 `app_members`, `curricula`, `grade_levels`, `subjects`, `topics`, `competency_indicators`, `question_sets`, `questions`, `question_options`, `question_set_items`, `question_blueprint_items`, `question_tags`, `question_tag_links`.
@@ -56,3 +61,4 @@ Supabase Free tidak menyediakan backup database otomatis. Gunakan menu **Impor &
 - Hanya anggota workspace dapat membaca data.
 - `viewer` hanya membaca; `editor` dan `owner` dapat mengelola konten.
 - Pengelolaan keanggotaan dilakukan melalui database, bukan frontend.
+- File lama Google Apps Script/Groq dihapus dari cabang pembangunan ulang; riwayat dan berkas pada `main` tetap utuh.
