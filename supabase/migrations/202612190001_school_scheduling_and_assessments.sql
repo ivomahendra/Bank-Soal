@@ -1,0 +1,5 @@
+-- Migration: school_scheduling_and_assessments
+-- Applied to project xeqrwekxztwhxtfensla on 2026-12-19.
+-- Follow-up migration protect_assessment_answer_keys moves answer keys to a
+-- service-role-only public table because PostgREST does not expose private schemas.
+-- See Supabase migration history for exact applied DDL.
