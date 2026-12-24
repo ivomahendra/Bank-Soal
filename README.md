@@ -17,6 +17,7 @@ Platform pembelajaran dan evaluasi untuk guru dan siswa SD, SMP, dan SMA. Fronte
 - [x] Siswa melihat tugas, mengerjakan soal, dan mengirim jawaban.
 - [x] Autosave jawaban ujian di server dan pemulihan jawaban saat siswa melanjutkan sesi.
 - [x] Penilaian otomatis PG/jawaban singkat dan penilaian esai oleh guru.
+- [x] Guru memberi umpan balik esai; siswa melihat rincian nilai dan catatan setelah waktu rilis.
 - [x] Pembatasan durasi ujian dan waktu rilis nilai.
 - [x] RLS dan Edge Functions untuk operasi sensitif.
 - [x] Workflow GitHub Actions untuk GitHub Pages disiapkan.
@@ -39,7 +40,7 @@ Akun siswa hanya dibuat Admin melalui Edge Function `school-api`. Pendaftaran ma
 - `index.html`, `assets/`: frontend statis.
 - `config.js`: URL project dan publishable key. Publishable key memang boleh ada di browser; semua akses data tetap dibatasi RLS.
 - `supabase/functions/school-api`: provisioning dan pembaruan akun siswa, perubahan status/perpindahan kelas, reset kata sandi, manajemen kelas, materi belajar, dan penjadwalan.
-- `supabase/functions/school-exam`: dashboard siswa, materi sesuai jenjang, memulai/mengumpulkan ujian, autosave dan pemulihan jawaban, penilaian esai, ganti kata sandi.
+- `supabase/functions/school-exam`: dashboard siswa, materi sesuai jenjang, memulai/mengumpulkan ujian, autosave dan pemulihan jawaban, penilaian esai dan umpan balik, riwayat nilai terperinci setelah rilis, ganti kata sandi.
 - `supabase/migrations/`: perubahan skema secara berurutan.
 - `database/schema.sql`: baseline awal untuk database kosong; **jangan jalankan ulang** pada project yang sudah berjalan.
 
