@@ -14,6 +14,7 @@ Platform pembelajaran dan evaluasi untuk guru dan siswa SD, SMP, dan SMA. Fronte
 - [x] Bank soal PG, esai, dan jawaban singkat.
 - [x] Paket soal dan penjadwalan tugas/kuis/ujian.
 - [x] Siswa melihat tugas, mengerjakan soal, dan mengirim jawaban.
+- [x] Autosave jawaban ujian di server dan pemulihan jawaban saat siswa melanjutkan sesi.
 - [x] Penilaian otomatis PG/jawaban singkat dan penilaian esai oleh guru.
 - [x] Pembatasan durasi ujian dan waktu rilis nilai.
 - [x] RLS dan Edge Functions untuk operasi sensitif.
@@ -37,7 +38,7 @@ Akun siswa hanya dibuat Admin melalui Edge Function `school-api`. Pendaftaran ma
 - `index.html`, `assets/`: frontend statis.
 - `config.js`: URL project dan publishable key. Publishable key memang boleh ada di browser; semua akses data tetap dibatasi RLS.
 - `supabase/functions/school-api`: provisioning akun siswa, reset kata sandi, manajemen kelas, materi belajar, dan penjadwalan.
-- `supabase/functions/school-exam`: dashboard siswa, materi sesuai jenjang, memulai/mengumpulkan ujian, penilaian esai, ganti kata sandi.
+- `supabase/functions/school-exam`: dashboard siswa, materi sesuai jenjang, memulai/mengumpulkan ujian, autosave dan pemulihan jawaban, penilaian esai, ganti kata sandi.
 - `supabase/migrations/`: perubahan skema secara berurutan.
 - `database/schema.sql`: baseline awal untuk database kosong; **jangan jalankan ulang** pada project yang sudah berjalan.
 
@@ -94,7 +95,8 @@ Jangan jalankan ulang baseline `database/schema.sql` atau migration yang sudah t
 
 - Semua tabel pada schema public mengaktifkan RLS.
 - Akses langsung ke bank soal, pilihan jawaban, dan kunci jawaban dibatasi untuk Admin/Guru melalui RLS; siswa menerima snapshot soal tanpa kunci melalui Edge Function.
-- Jawaban ujian dan penilaian diproses server-side.
+- Jawaban ujian disimpan per pertanyaan melalui Edge Function setelah validasi kepemilikan percobaan, status, tenggat, durasi, dan identitas soal. Saat melanjutkan ujian, jawaban tersimpan dipulihkan; proses pengumpulan menggabungkan jawaban terbaru dengan salinan server.
+- Penilaian diproses server-side.
 - Role tidak diambil dari `user_metadata` yang dapat diedit pengguna.
 - Edge Functions memvalidasi JWT dan peran Admin sebelum tindakan administrasi.
 - Auth rate limiting berlaku pada endpoint login Supabase Auth.
