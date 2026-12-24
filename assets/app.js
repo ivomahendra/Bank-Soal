@@ -82,15 +82,51 @@ async function renderAdmin(page){
 }
 async function loadStudents(){
  const d=await api("school-api",{action:"list_students"});S.students=d.students||[];
- setPage("Data siswa",`<div class="heading"><div><div class="eyebrow">MANAJEMEN PESERTA DIDIK</div><h1>Data siswa</h1><p class="muted">Admin membuat akun dan memberikan ID serta kata sandi awal.</p></div><button id="newStudent" class="btn primary">＋ Tambah siswa</button></div>
+ setPage("Data siswa",`<div class="heading"><div><div class="eyebrow">MANAJEMEN PESERTA DIDIK</div><h1>Data siswa</h1><p class="muted">Kelola identitas, status akun, dan perpindahan rombongan belajar.</p></div><button id="newStudent" class="btn primary">＋ Tambah siswa</button></div>
  <div class="filters"><input id="studentSearch" type="search" placeholder="Cari nama atau ID siswa…"><select id="studentLevel"><option value="">Semua jenjang</option><option>SD</option><option>SMP</option><option>SMA</option></select></div>
  <div class="list-head"><span id="studentCount">${S.students.length} siswa</span><button id="exportStudents" class="btn outline small">↓ Ekspor daftar</button></div>
  <div id="studentList" class="table-list"></div>`);
- const draw=()=>{const q=$("studentSearch").value.toLowerCase(),lv=$("studentLevel").value;const rows=S.students.filter(s=>(!q||s.full_name.toLowerCase().includes(q)||s.student_id.toLowerCase().includes(q))&&(!lv||s.grade_levels?.school_level===lv));$("studentCount").textContent=rows.length+" siswa";$("studentList").innerHTML=rows.map(s=>`<div class="data-row"><div class="avatar">${esc(s.full_name[0])}</div><div class="data-main"><b>${esc(s.full_name)}</b><small>${esc(s.student_id)} · ${esc(s.grade_levels?.school_level)} ${esc(s.grade_levels?.grade_name)}</small></div><div class="data-meta">${esc((s.class_memberships||[]).find(x=>!x.left_at)?.class_groups?.name||"Belum ada kelas")}</div><span class="pill ${s.status==="active"?"published":"archived"}">${esc(s.status)}</span><button class="mini" data-reset="${s.user_id}">Reset sandi</button></div>`).join("")||'<div class="empty">Tidak ada siswa yang cocok.</div>';};
+ const draw=()=>{const q=$("studentSearch").value.toLowerCase(),lv=$("studentLevel").value;const rows=S.students.filter(s=>(!q||s.full_name.toLowerCase().includes(q)||s.student_id.toLowerCase().includes(q))&&(!lv||s.grade_levels?.school_level===lv));$("studentCount").textContent=rows.length+" siswa";$("studentList").innerHTML=rows.map(s=>`<div class="data-row"><div class="avatar">${esc(s.full_name[0])}</div><div class="data-main"><b>${esc(s.full_name)}</b><small>${esc(s.student_id)} · ${esc(s.grade_levels?.school_level)} ${esc(s.grade_levels?.grade_name)}</small></div><div class="data-meta">${esc((s.class_memberships||[]).find(x=>!x.left_at)?.class_groups?.name||"Belum ada kelas")}</div><span class="pill ${s.status==="active"?"published":"archived"}">${esc(s.status)}</span><button class="mini" data-edit-student="${s.user_id}">Edit</button><button class="mini" data-reset="${s.user_id}">Reset sandi</button></div>`).join("")||'<div class="empty">Tidak ada siswa yang cocok.</div>';};
  draw();$("studentSearch").oninput=draw;$("studentLevel").onchange=draw;
- $("newStudent").onclick=async()=>{await fillGrades("studentGrade");$("studentForm").reset();await fillClasses("studentClass",$("studentGrade").value);$("studentGrade").onchange=()=>fillClasses("studentClass",$("studentGrade").value);$("studentDialog").showModal()};
- $("studentForm").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;msg("studentMessage","Membuat akun siswa…");try{const r=await api("school-api",{action:"create_student",student_id:$("studentId").value,full_name:$("studentName").value,grade_level_id:$("studentGrade").value,class_id:$("studentClass").value,password:$("studentPassword").value});toast("Akun "+r.student_id+" berhasil dibuat.");$("studentDialog").close();await loadStudents()}catch(x){msg("studentMessage",x.message,true)}finally{b.disabled=false}};
- $("studentList").querySelectorAll("[data-reset]").forEach(b=>b.onclick=async()=>{const p=prompt("Masukkan kata sandi baru (minimal 8 karakter):");if(!p)return;try{await api("school-api",{action:"reset_student_password",user_id:b.dataset.reset,password:p});toast("Kata sandi berhasil diatur ulang.")}catch(e){toast(e.message)}});
+ const passwordField=$("studentPassword").closest(".field"),idField=$("studentId").closest(".field");
+ $("newStudent").onclick=async()=>{
+  S.editingStudent=null;$("studentForm").reset();$("studentDialog").querySelector(".dialog-head h2").textContent="Tambah siswa";
+  $("studentId").disabled=false;idField.classList.remove("hidden");passwordField.classList.remove("hidden");$("studentPassword").required=true;
+  await fillGrades("studentGrade");await fillClasses("studentClass",$("studentGrade").value);
+  $("studentGrade").onchange=()=>fillClasses("studentClass",$("studentGrade").value);
+  $("studentStatus").value="active";$("studentForm").querySelector(".dialog-actions .btn.primary").textContent="Buat akun siswa";
+  $("studentDialog").showModal();
+ };
+ $("studentList").querySelectorAll("[data-edit-student]").forEach(b=>b.onclick=async()=>{
+  const student=S.students.find(x=>x.user_id===b.dataset.editStudent);if(!student)return;
+  S.editingStudent=student.user_id;$("studentForm").reset();$("studentDialog").querySelector(".dialog-head h2").textContent="Edit data siswa";
+  await fillGrades("studentGrade");$("studentGrade").value=student.grade_level_id;
+  await fillClasses("studentClass",student.grade_level_id);
+  $("studentClass").value=(student.class_memberships||[]).find(x=>!x.left_at)?.class_id||"";
+  $("studentGrade").onchange=()=>fillClasses("studentClass",$("studentGrade").value);
+  $("studentName").value=student.full_name;$("studentId").value=student.student_id;$("studentId").disabled=true;
+  idField.classList.remove("hidden");passwordField.classList.add("hidden");$("studentPassword").required=false;
+  $("studentStatus").value=student.status;$("studentForm").querySelector(".dialog-actions .btn.primary").textContent="Simpan perubahan";
+  $("studentDialog").showModal();
+ });
+ $("studentForm").onsubmit=async e=>{
+  e.preventDefault();const b=e.submitter;b.disabled=true;
+  try{
+   if(S.editingStudent){
+    await api("school-api",{action:"update_student",user_id:S.editingStudent,full_name:$("studentName").value,grade_level_id:$("studentGrade").value,class_id:$("studentClass").value,status:$("studentStatus").value});
+    toast("Data siswa berhasil diperbarui.");
+   }else{
+    const r=await api("school-api",{action:"create_student",student_id:$("studentId").value,full_name:$("studentName").value,grade_level_id:$("studentGrade").value,class_id:$("studentClass").value,password:$("studentPassword").value});
+    toast("Akun "+r.student_id+" berhasil dibuat.");
+   }
+   $("studentDialog").close();await loadStudents();
+  }catch(x){msg("studentMessage",x.message,true)}finally{b.disabled=false}
+ };
+ $("studentList").querySelectorAll("[data-reset]").forEach(b=>b.onclick=async()=>{
+  const p=prompt("Masukkan kata sandi baru (minimal 8 karakter):");if(!p)return;
+  try{await api("school-api",{action:"reset_student_password",user_id:b.dataset.reset,password:p});toast("Kata sandi berhasil diatur ulang.");}
+  catch(e){toast(e.message)}
+ });
  $("exportStudents").onclick=()=>download("daftar-siswa.json",S.students.map(({user_id,student_id,full_name,status,grade_levels})=>({user_id,student_id,full_name,status,grade:grade_levels})));
 }
 async function fillGrades(id){$(id).innerHTML=S.grades.map(g=>`<option value="${g.id}">${esc(labelGrade(g))}</option>`).join("")}
