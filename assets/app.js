@@ -2,7 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "../config.js";
 const db=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);
-const S={user:null,member:null,role:null,grades:[],subjects:[],classes:[],students:[],questions:[],sets:[],assignments:[],attempts:[],studentData:null,activeAttempt:null,answers:{},timer:null};
+const S={user:null,member:null,role:null,grades:[],subjects:[],classes:[],students:[],questions:[],sets:[],assignments:[],attempts:[],studentData:null,activeAttempt:null,answers:{},timer:null,saveTimers:{},saveChains:{}};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const idEmail=id=>`student.${String(id).trim().toLowerCase()}@students.banksoal.invalid`;
 const toast=m=>{const e=$("toast");e.textContent=m;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),3200)};
@@ -244,17 +244,47 @@ function taskCard(t){
  const label=start>now?"Belum dibuka":end<now?"Tenggat lewat":"Sedang berlangsung";
  return `<article class="panel task-card"><div class="task-top"><span class="pill">${esc(t.assessment_type)}</span><span class="pill ${can?"published":""}">${label}</span></div><h2>${esc(t.title)}</h2><p class="muted">${esc(t.description||t.question_sets?.title||"Kerjakan sesuai petunjuk guru.")}</p><div class="task-meta"><span>◷ Mulai: ${fmt(t.available_from)}</span><span>⌛ Tenggat: ${fmt(t.due_at)}</span><span>▤ ${t.question_sets?.question_set_items?.length??"—"} soal</span></div><button class="btn ${can?"primary":"outline"} wide" data-start="${t.id}" ${can?"":"disabled"}>${can?"Mulai mengerjakan":"Belum tersedia"}</button></article>`;
 }
+function saveStatus(message,bad=false){
+ const node=$("examSaveStatus");if(node){node.textContent=message;node.style.color=bad?"#b54f4f":"#16776d";}
+}
+function persistAnswer(questionId){
+ const answer={...(S.answers[questionId]||{})};
+ const previous=S.saveChains[questionId]||Promise.resolve();
+ const next=previous.catch(()=>{}).then(()=>api("school-exam",{
+  action:"save_answer",attempt_id:S.activeAttempt.attempt_id,attempt_question_id:questionId,
+  answer_text:answer.answer_text??"",selected_option_label:answer.selected_option_label??""
+ }));
+ S.saveChains[questionId]=next;
+ return next;
+}
+function queueAnswerSave(questionId){
+ clearTimeout(S.saveTimers[questionId]);saveStatus("Menyimpan jawaban…");
+ S.saveTimers[questionId]=setTimeout(async()=>{
+  delete S.saveTimers[questionId];
+  try{await persistAnswer(questionId);saveStatus("Semua perubahan tersimpan.");}
+  catch(error){console.error("Autosave gagal:",error);saveStatus("Belum tersimpan — periksa koneksi atau kirim ulang.",true);}
+ },650);
+}
+async function flushAnswerSaves(){
+ const ids=Object.keys(S.saveTimers);
+ for(const id of ids){clearTimeout(S.saveTimers[id]);delete S.saveTimers[id];}
+ const pending=ids.map(id=>persistAnswer(id));
+ await Promise.allSettled([...pending,...Object.values(S.saveChains)]);
+}
 async function startExam(id){
  try{
-  const a=await api("school-exam",{action:"start",assignment_id:id});S.activeAttempt=a;S.answers={};
+  clearInterval(S.timer);
+  const a=await api("school-exam",{action:"start",assignment_id:id});
+  S.activeAttempt=a;S.answers=a.saved_answers||{};S.saveTimers={};S.saveChains={};
   const deadline=a.duration_minutes?new Date(a.started_at).getTime()+a.duration_minutes*60000:null;
+  const restored=Object.keys(S.answers).length;
   const draw=()=>{
    $("examContent").innerHTML=`<div class="exam-head"><div><div class="eyebrow">LEMBAR PENGERJAAN</div><h2>Kerjakan dengan teliti</h2></div><div id="examTimer" class="timer">${deadline?Math.max(0,Math.ceil((deadline-Date.now())/60000))+" menit":"Tanpa batas waktu"}</div></div>
-   <div class="exam-progress">${a.questions.length} pertanyaan · Jawaban tersimpan selama sesi ini</div>
+   <div class="exam-progress">${a.questions.length} pertanyaan · <span id="examSaveStatus">${restored?`Memulihkan ${restored} jawaban tersimpan.`:"Autosave aktif — jawaban disimpan otomatis."}</span></div>
    <div class="exam-questions">${a.questions.map((q,i)=>`<article class="exam-question"><div class="question-number">SOAL ${i+1} · ${Number(q.points)} poin</div>${q.question_snapshot.stimulus?`<div class="stimulus">${esc(q.question_snapshot.stimulus)}</div>`:""}<h3>${esc(q.question_snapshot.prompt)}</h3>${q.question_snapshot.question_type==="multiple_choice"?q.question_snapshot.options.map(o=>`<label class="exam-option"><input type="radio" name="ans-${q.id}" value="${o.label}" ${S.answers[q.id]?.selected_option_label===o.label?"checked":""}><span><b>${o.label}.</b> ${esc(o.text)}</span></label>`).join(""):`<textarea rows="4" data-answer="${q.id}" placeholder="Tuliskan jawaban Anda…">${esc(S.answers[q.id]?.answer_text||"")}</textarea>`}</article>`).join("")}</div>
-   <div class="exam-submit"><p class="muted">Pastikan semua jawaban sudah diperiksa sebelum dikirim.</p><button id="submitExam" class="btn primary">Kumpulkan jawaban</button></div>`;
-   $("examContent").querySelectorAll('input[type="radio"]').forEach(x=>x.onchange=()=>{const q=x.name.slice(4);S.answers[q]={...(S.answers[q]||{}),selected_option_label:x.value}});
-   $("examContent").querySelectorAll("[data-answer]").forEach(x=>x.oninput=()=>{S.answers[x.dataset.answer]={...(S.answers[x.dataset.answer]||{}),answer_text:x.value}});
+   <div class="exam-submit"><p class="muted">Jawaban disimpan otomatis. Periksa kembali sebelum dikumpulkan.</p><button id="submitExam" class="btn primary">Kumpulkan jawaban</button></div>`;
+   $("examContent").querySelectorAll('input[type="radio"]').forEach(x=>x.onchange=()=>{const q=x.name.slice(4);S.answers[q]={...(S.answers[q]||{}),selected_option_label:x.value};queueAnswerSave(q)});
+   $("examContent").querySelectorAll("[data-answer]").forEach(x=>x.oninput=()=>{S.answers[x.dataset.answer]={...(S.answers[x.dataset.answer]||{}),answer_text:x.value};queueAnswerSave(x.dataset.answer)});
    $("submitExam").onclick=submitExam;
   };
   draw();$("examDialog").showModal();
@@ -265,9 +295,11 @@ async function submitExam(auto=false){
  if(!S.activeAttempt)return;if(!auto&&!confirm("Kumpulkan jawaban sekarang?"))return;
  const b=$("submitExam");if(b)b.disabled=true;
  try{
+  await flushAnswerSaves();
   const answers=Object.entries(S.answers).map(([attempt_question_id,a])=>({attempt_question_id,...a}));
   const result=await api("school-exam",{action:"submit",attempt_id:S.activeAttempt.attempt_id,answers});
   clearInterval(S.timer);$("examDialog").close();S.activeAttempt=null;
+  S.answers={};S.saveTimers={};S.saveChains={};
   toast(result.essays_pending? "Jawaban terkirim. Esai menunggu penilaian guru.":(result.score_visible?`Jawaban terkirim. Skor otomatis: ${result.objective_score}.`:"Jawaban terkirim. Nilai akan dibuka sesuai jadwal guru."));
   await renderStudent("tasks");
  }catch(e){if(b)b.disabled=false;toast(e.message)}
