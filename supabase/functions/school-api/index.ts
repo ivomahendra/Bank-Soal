@@ -109,6 +109,35 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, student_id: studentId, full_name: fullName, created_by: user.id });
     }
 
+    if (action === "update_student") {
+      await adminCaller(req);
+      const userId=clean(body.user_id,64),fullName=clean(body.full_name,160);
+      const gradeId=clean(body.grade_level_id,64),classId=clean(body.class_id,64);
+      const status=clean(body.status,20);
+      if(!userId||fullName.length<2||!["active","inactive","graduated"].includes(status))return fail("Data siswa tidak valid.");
+      const {data:grade}=await db.from("grade_levels").select("id").eq("id",gradeId).maybeSingle();
+      if(!grade)return fail("Jenjang siswa tidak valid.");
+      let nextClass:any=null;
+      if(classId){
+        const {data:cls}=await db.from("class_groups").select("id,grade_level_id,is_active").eq("id",classId).maybeSingle();
+        if(!cls||!cls.is_active||cls.grade_level_id!==gradeId)return fail("Rombel tidak sesuai.");
+        nextClass=cls;
+      }
+      const {data:profile}=await db.from("student_profiles").select("user_id").eq("user_id",userId).maybeSingle();
+      if(!profile)return fail("Siswa tidak ditemukan.",404);
+      const {data:memberships}=await db.from("class_memberships").select("id,class_id").eq("student_user_id",userId).is("left_at",null);
+      const current=(memberships??[])[0]??null;
+      const {error:pe}=await db.from("student_profiles").update({full_name:fullName,grade_level_id:gradeId,status,updated_at:new Date().toISOString()}).eq("user_id",userId);
+      if(pe)return fail(pe.message);
+      const {error:me}=await db.from("app_members").update({display_name:fullName}).eq("user_id",userId);
+      if(me)return fail(me.message);
+      if((current?.class_id??null)!==(nextClass?.id??null)){
+        if(current){const {error}=await db.from("class_memberships").update({left_at:new Date().toISOString()}).eq("id",current.id);if(error)return fail(error.message);}
+        if(nextClass){const {error}=await db.from("class_memberships").insert({class_id:nextClass.id,student_user_id:userId});if(error){if(current)await db.from("class_memberships").update({left_at:null}).eq("id",current.id);return fail(error.message);}}
+      }
+      return reply({ok:true,status,class_id:nextClass?.id??null});
+    }
+
     if (action === "reset_student_password") {
       await adminCaller(req);
       const userId = clean(body.user_id, 64), password = String(body.password ?? "");
