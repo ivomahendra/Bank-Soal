@@ -86,13 +86,14 @@ Jalankan migration berurutan hanya pada database yang sesuai. Migration sudah di
 3. `20261219022956_admin_assessment_review_access.sql`
 4. `20261219023318_consolidate_assessment_rls_policies.sql`
 5. `20261219023530_learning_materials.sql`
+6. `20261224010000_restrict_question_bank_reads.sql`
 
 Jangan jalankan ulang baseline `database/schema.sql` atau migration yang sudah tercatat.
 
 ## Keamanan dan batasan
 
 - Semua tabel pada schema public mengaktifkan RLS.
-- Siswa tidak dapat membaca tabel bank soal/kunci jawaban secara langsung.
+- Akses langsung ke bank soal, pilihan jawaban, dan kunci jawaban dibatasi untuk Admin/Guru melalui RLS; siswa menerima snapshot soal tanpa kunci melalui Edge Function.
 - Jawaban ujian dan penilaian diproses server-side.
 - Role tidak diambil dari `user_metadata` yang dapat diedit pengguna.
 - Edge Functions memvalidasi JWT dan peran Admin sebelum tindakan administrasi.
