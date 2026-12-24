@@ -31,7 +31,7 @@
 
 <dialog id="studentDialog" class="dialog"><form id="studentForm"><div class="dialog-head"><div><div class="eyebrow">MANAJEMEN AKUN</div><h2>Tambah siswa</h2></div><button type="button" class="x" data-close="studentDialog">×</button></div>
 <div class="form-grid"><label class="field">Nama lengkap<input id="studentName" required maxlength="160"></label><label class="field">ID siswa<input id="studentId" required maxlength="24" placeholder="SD00125"></label>
-<label class="field">Jenjang & kelas<select id="studentGrade" required></select></label><label class="field">Rombongan belajar<select id="studentClass"><option value="">Belum ditetapkan</option></select></label>
+<label class="field">Jenjang & kelas<select id="studentGrade" required></select></label><label class="field">Rombongan belajar<select id="studentClass"><option value="">Belum ditetapkan</option></select></label><label class="field">Status akun<select id="studentStatus"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="graduated">Lulus</option></select></label>
 <label class="field full">Kata sandi awal<input id="studentPassword" type="text" required minlength="8" placeholder="Minimal 8 karakter"><small>Berikan kepada siswa secara pribadi. Siswa dapat menggantinya setelah masuk.</small></label></div>
 <p id="studentMessage" class="message"></p><div class="dialog-actions"><button type="button" class="btn outline" data-close="studentDialog">Batal</button><button class="btn primary">Buat akun siswa</button></div></form></dialog>
 
