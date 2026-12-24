@@ -10,6 +10,7 @@ Platform pembelajaran dan evaluasi untuk guru dan siswa SD, SMP, dan SMA. Fronte
 - [x] Struktur jenjang SD kelas I–VI, SMP VII–IX, SMA X–XII.
 - [x] Admin membuat akun siswa dan memberikan kata sandi awal.
 - [x] Admin mengubah data siswa, status aktif/nonaktif/lulus, serta memindahkan siswa antarrombel.
+- [x] Admin mengubah data siswa, status aktif/nonaktif/lulus, serta memindahkan siswa antarrombel.
 - [x] Admin membuat rombongan belajar dan menempatkan siswa.
 - [x] Admin menerbitkan materi belajar untuk jenjang dan mata pelajaran tertentu.
 - [x] Bank soal PG, esai, dan jawaban singkat.
@@ -17,6 +18,7 @@ Platform pembelajaran dan evaluasi untuk guru dan siswa SD, SMP, dan SMA. Fronte
 - [x] Siswa melihat tugas, mengerjakan soal, dan mengirim jawaban.
 - [x] Autosave jawaban ujian di server dan pemulihan jawaban saat siswa melanjutkan sesi.
 - [x] Penilaian otomatis PG/jawaban singkat dan penilaian esai oleh guru.
+- [x] Guru memberi umpan balik esai; siswa melihat rincian nilai dan catatan setelah waktu rilis.
 - [x] Guru memberi umpan balik esai; siswa melihat rincian nilai dan catatan setelah waktu rilis.
 - [x] Pembatasan durasi ujian dan waktu rilis nilai.
 - [x] RLS dan Edge Functions untuk operasi sensitif.
