@@ -59,7 +59,12 @@ Deno.serve(async(req:Request)=>{
     const {data:activeAttempt}=await db.from("assessment_attempts").select("started_at").eq("id",active.id).single();
     const timeExpired=(a.duration_minutes&&Date.now()>new Date(activeAttempt.started_at).getTime()+a.duration_minutes*60000+15000)||(Date.now()>new Date(a.due_at).getTime()&&!a.late_submission);
     if(timeExpired)await db.from("assessment_attempts").update({status:"expired"}).eq("id",active.id);
-    else{const {data:q}=await db.from("attempt_questions").select("id,position,points,question_snapshot").eq("attempt_id",active.id).order("position");return res({attempt_id:active.id,started_at:activeAttempt.started_at,questions:q??[],duration_minutes:a.duration_minutes});}
+    else{
+     const {data:q}=await db.from("attempt_questions").select("id,position,points,question_snapshot,attempt_answers(answer_text,selected_option_label)").eq("attempt_id",active.id).order("position");
+     const saved:any={};
+     for(const item of q??[]){const row=Array.isArray(item.attempt_answers)?item.attempt_answers[0]:item.attempt_answers;if(row)saved[item.id]={answer_text:row.answer_text??"",selected_option_label:row.selected_option_label??""};}
+     return res({attempt_id:active.id,started_at:activeAttempt.started_at,questions:(q??[]).map(({attempt_answers,...item}:any)=>item),duration_minutes:a.duration_minutes,saved_answers:saved});
+    }
    }
    if((prev??[]).length>=a.max_attempts)return res({error:"Kesempatan mengerjakan habis."},403);
    const {data:items,error}=await db.from("question_set_items").select("position,points,questions(id,question_type,prompt,stimulus,answer_key,explanation,rubric,question_options(option_label,option_text,is_correct,sort_order))").eq("question_set_id",a.question_set_id).order("position");
@@ -79,6 +84,26 @@ Deno.serve(async(req:Request)=>{
    }
    return res({attempt_id:attempt.id,started_at:attempt.started_at,duration_minutes:a.duration_minutes,questions});
   }
+  if(action==="save_answer"){
+   const u=await auth(req),aid=txt(b.attempt_id,64),qid=txt(b.attempt_question_id,64);
+   const {data:a}=await db.from("assessment_attempts").select("id,status,started_at,assignments(due_at,late_submission,duration_minutes)").eq("id",aid).eq("student_user_id",u.id).maybeSingle();
+   if(!a||a.status!=="in_progress")return res({error:"Percobaan tidak aktif."},403);
+   const assignment=(a as any).assignments,now=Date.now();
+   if(now>new Date(assignment.due_at).getTime()&&!assignment.late_submission)return res({error:"Tenggat pengerjaan telah berakhir."},403);
+   if(assignment.duration_minutes&&now>new Date((a as any).started_at).getTime()+assignment.duration_minutes*60000+15000)return res({error:"Durasi pengerjaan telah habis."},403);
+   const {data:q}=await db.from("attempt_questions").select("id,question_snapshot").eq("id",qid).eq("attempt_id",aid).maybeSingle();
+   if(!q)return res({error:"Pertanyaan tidak termasuk dalam percobaan ini."},404);
+   const snapshot=q.question_snapshot as any,selected=txt(b.selected_option_label,8);
+   if(snapshot.question_type==="multiple_choice"&&selected&&!snapshot.options?.some((o:any)=>o.label===selected))return res({error:"Pilihan jawaban tidak valid."},400);
+   const answerText=String(b.answer_text??"").slice(0,10000);
+   const {error}=await db.from("attempt_answers").upsert({
+    attempt_question_id:qid,answer_text:answerText||null,
+    selected_option_label:snapshot.question_type==="multiple_choice"?(selected||null):null,
+    updated_at:new Date().toISOString()
+   },{onConflict:"attempt_question_id"});
+   if(error)throw error;
+   return res({ok:true,saved_at:new Date().toISOString()});
+  }
   if(action==="submit"){
    const u=await auth(req),aid=txt(b.attempt_id,64),answers=Array.isArray(b.answers)?b.answers:[];
    const {data:a}=await db.from("assessment_attempts").select("id,status,assignment_id,started_at,assignments(due_at,late_submission,duration_minutes,show_score_at)").eq("id",aid).eq("student_user_id",u.id).maybeSingle();
@@ -87,10 +112,10 @@ Deno.serve(async(req:Request)=>{
    if(new Date()>due&&!(a as any).assignments.late_submission)return res({error:"Waktu pengerjaan telah berakhir."},403);
    const duration=(a as any).assignments.duration_minutes;
    if(duration&&Date.now()>new Date((a as any).started_at).getTime()+duration*60000+15000){await db.from("assessment_attempts").update({status:"expired"}).eq("id",aid);return res({error:"Durasi pengerjaan telah habis."},403);}
-   const {data:qs}=await db.from("attempt_questions").select("id,points,question_snapshot").eq("attempt_id",aid);
+   const {data:qs}=await db.from("attempt_questions").select("id,points,question_snapshot,attempt_answers(answer_text,selected_option_label)").eq("attempt_id",aid);
    let auto=0,pending=0;
    for(const q of qs??[]){
-    const input=answers.find((x:any)=>x.attempt_question_id===q.id)??{};
+    const incoming=answers.find((x:any)=>x.attempt_question_id===q.id);const saved=Array.isArray(q.attempt_answers)?q.attempt_answers[0]:q.attempt_answers;const input={answer_text:incoming?.answer_text??saved?.answer_text??"",selected_option_label:incoming?.selected_option_label??saved?.selected_option_label??""};
     const {data:key,error}=await db.from("attempt_question_keys").select("answer_key,correct_option_label").eq("attempt_question_id",q.id).single();
     if(error)throw error;
     const type=(q.question_snapshot as any).question_type;
